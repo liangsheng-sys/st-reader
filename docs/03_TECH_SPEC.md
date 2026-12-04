@@ -602,6 +602,12 @@ T41 验收返修（I027）：网址自动触发和手动调用经过同一个串
 - 卡片屏蔽词（`maskTextNodesInPlace` / `wrapMaskSpans`）落在 SVG `<text>` 里时，换成等长的实心方块字 `█`（HTML 遮盖块在 SVG 里画不出来），原词同样删除。
 - HTML 块沙箱（`detectHtmlBlocks` 命中的整页 / 围栏网页）本来就是真实浏览器渲染，SVG 原样可见，未改。
 
+**T108 增补（I069，2026-12-04，Opus 按 D52 交付；只增不改）**：外链慢时不再判失败。
+- 首次高度不再等内容页 `DOMContentLoaded`：内容文档的 body 一出现就挂 ResizeObserver / MutationObserver 并上报，`ready` 随之完成；之后照常随内容变化更新。原因：head 里的模块脚本或同步外链脚本没下载完时 `DOMContentLoaded` 不会触发，内容其实已经画出来了。
+- `createSandbox` / `update` 新增可选项 `onSlow?: () => void`。15 秒仍没有首次高度时：iframe **未挂载**照旧拒绝并销毁（原合同）；**已挂载**则不拒绝、不销毁，继续等高度，只调用一次 `onSlow`（典型：head 里的同步脚本连不上，body 还没出现）。传了非函数抛 TypeError。
+- 内容页读 `localStorage` / `sessionStorage` 会因沙箱无同源而抛错时，在用户脚本之前换成只在该文档内存里的替身（`getItem/setItem/removeItem/clear/key/length`，也支持属性写法与 `Object.keys`）；不落盘、不与宿主或其他块共享，重建即清空。沙箱权限、CSP 与快照通道不变。
+- 用例：`htmlRendererBrowser.test.js`"I069 沙箱里 localStorage / sessionStorage 可用"。
+
 **给 UI（I038）**：签名与四个字段均未改，但 raw 的“永远整楼/只有一段”假设已失效。按 start/end 切出前后及段间原文，交给原有正文格式化/脱敏与锚点管线；逐块把 block.html 交给 createSandbox。不能在改写后的 HTML 字符串上套用原文偏移，也不能继续整体隐藏 `.mes_text`。人类明确指定本次 UI 接线留给 Opus，因此 T51 未改 `src/ui/`；正式阅读器尚待接线，开发演示只证明 core 合同。
 
 交互文档的 CSP 默认包含 `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:`，并禁止 object、base、表单提交和网络连接。允许外链时只在 style/script/img/font/connect/media 指令追加 `https:`，不开放明文 HTTP，也不赋予同源、弹窗、表单或顶层导航能力。外部资源的地址来自输入 HTML，core 没有固定第三方服务，也不保存允许状态。

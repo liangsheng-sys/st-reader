@@ -268,7 +268,7 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
     }
     /** 状态小字：正在渲染… / 已缩放 83% · 已断网 */
     function showStatus(entry) {
-        if (entry.rendering) { entry.els.status.textContent = '正在渲染…'; return; }
+        if (entry.rendering) { entry.els.status.textContent = entry.slow ? '外链资源还在加载…' : '正在渲染…'; return; }
         const parts = [];
         if (entry.view && entry.scale < 1) parts.push(`已缩放 ${Math.round(entry.scale * 100)}%`);
         if (entry.view && !get(entry.key).network) parts.push('已断网');
@@ -319,6 +319,7 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
         const width = pixelWidth(entry);
         const status = entry.els.status;
         entry.rendering = true;
+        entry.slow = false;
         status.textContent = '正在渲染…';
         let html;
         try { html = await prepare(entry.block.html, entry.where); }
@@ -344,11 +345,13 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
             entry.els.frame.style.minHeight = '';
             fitHeight(entry);
         };
+        // I069：网页自己在等连不上的外链（例如 CDN 脚本）。沙箱不拆，只换一句提示
+        const onSlow = () => { if (build === entry.build && entry.rendering) { entry.slow = true; showStatus(entry); } };
         try {
             if (entry.view) {
-                await entry.view.update(html, { width, allowNetwork: s.network, onHeight });
+                await entry.view.update(html, { width, allowNetwork: s.network, onHeight, onSlow });
             } else {
-                entry.view = createSandbox(html, { width, allowNetwork: s.network, onHeight });
+                entry.view = createSandbox(html, { width, allowNetwork: s.network, onHeight, onSlow });
                 entry.els.frame.replaceChildren(entry.view.iframe);
                 await entry.view.ready;
             }
