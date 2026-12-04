@@ -52,6 +52,15 @@ export async function testHtmlRendererBrowser() {
             try { await handle.ready; assert((await report.promise).text.includes('飞鸟'), '交互未执行'); for (let i = 0; i < 30 && parseInt(handle.iframe.style.height) < 750; i++) await delay(50); assert(parseInt(handle.iframe.style.height) >= 750, '高度没有更新'); }
             finally { report.cancel(); handle.destroy(); }
         });
+        await test('I069 沙箱里 localStorage / sessionStorage 可用（只在内存），读写不让脚本中断', async () => {
+            const marker = crypto.randomUUID(), report = waitReport(marker);
+            const probe = `<body style="height:120px">存储</body><script>let out;try{localStorage.setItem('a','1');localStorage.b=2;sessionStorage.setItem('s','3');out=[localStorage.getItem('a'),localStorage.b,localStorage.length,Object.keys(localStorage).join('+'),'a' in localStorage,localStorage.getItem('s'),sessionStorage.getItem('s')];localStorage.removeItem('a');localStorage.clear();out.push(localStorage.length,localStorage.getItem('a'))}catch(e){out=['ERR '+e.message]}parent.parent.postMessage({stcrTest:${JSON.stringify(marker)},out},'*')</script>`;
+            const handle = createSandbox(probe); root.append(handle.iframe);
+            try {
+                await handle.ready; const { out } = await report.promise;
+                assert(JSON.stringify(out) === JSON.stringify(['1', '2', 2, 'a+b', true, null, '3', 0, null]), `存储替身结果不对：${JSON.stringify(out)}`);
+            } finally { report.cancel(); handle.destroy(); }
+        });
         await test('token/source 校验阻止串扰，重建默认重新断网，destroy 可重复', async () => {
             const handle = createSandbox('<body style="height:220px;margin:0">虚构</body>', { allowNetwork: true }); root.append(handle.iframe);
             try {

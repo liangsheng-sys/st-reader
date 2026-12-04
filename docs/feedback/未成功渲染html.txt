@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Interface</title>
+    <script src="https://cdn.jsdelivr.net/npm/emoji-picker-element@^1/index.js" type="module"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .phone-container {
+            width: min(100%, 360px);
+            border: 12px solid #363636;
+            border-radius: 36px;
+            background-image: url('https://files.catbox.moe/kyeqkf.jpg');
+            background-size: cover;
+            padding: 3px;
+            position: relative;
+            margin: 15px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        .header-icons {
+            display: flex;
+            gap: 16px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .header-icon {
+            width: 24px;
+            height: 24px;
+            color: #666;
+            cursor: pointer;
+            position: relative;
+            z-index: 2;
+        }
+
+        .phone-notch {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 160px;
+            height: 13px;
+            background: #363636;
+            border-bottom-left-radius: 12px;
+            border-bottom-right-radius: 12px;
+            z-index: 999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .notch-camera {
+            width: 8px;
+            height: 8px;
+            background: #222;
+            border-radius: 50%;
+            border: 2px solid #444;
+        }
+
+        .notch-speaker {
+            width: 40px;
+            height: 4px;
+            background: #222;
+            border-radius: 2px;
+        }
+
+        .notch-sensor {
+            width: 6px;
+            height: 6px;
+            background: #222;
+            border-radius: 50%;
+            border: 1px solid #444;
+        }
+
+        .chat-container {
+            width: 100%;
+            height: 600px;
+            background-image: url('https://files.catbox.moe/n9e4be.jpeg');
+            background-size: cover;
+            background-position: center;
+            border-radius: 24px;
+            overflow: hidden;
+            font-family: -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN", sans-serif;
+        }
+
+        .chat-header {
+            height: 56px;
+            background: rgba(255,255,255,0.95);
+            padding: 0 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            backdrop-filter: blur(10px);
+        }
+
+        .header-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .header-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header h2 {
+            font-size: 16px;
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .header-status {
+            font-size: 12px;
+            color: #4CAF50;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: #4CAF50;
+            border-radius: 50%;
+        }
+
+        .chat-messages {
+            height: 492px;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-messages::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: rgba(0,0,0,0.1);
+            border-radius: 3px;
+        }
+
+        .message {
+            display: flex;
+            margin-bottom: 8px;
+            align-items: flex-start;
+            position: relative;
+            animation: message-pop 0.3s ease-out;
+        }
+
+        @keyframes message-pop {
+            0% {
+                transform: translateY(10px);
+                opacity: 0;
+            }
+            100% {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .message.sent {
+            flex-direction: row-reverse;
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            margin-top: 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            border: 2px solid #fff;
+            transition: transform 0.2s;
+        }
+
+        .avatar:hover {
+            transform: scale(1.1);
+        }
+
+        .message-wrapper {
+            max-width: 70%;
+            display: flex;
+            flex-direction: column;
+            margin: 0 10px;
+        }
+
+        .message-content {
+            padding: 10px 14px;
+            border-radius: 18px;
+            font-size: 14px;
+            line-height: 1.4;
+            word-wrap: break-word;
+            position: relative;
+            transition: transform 0.2s;
+        }
+
+        .message-content:hover {
+            transform: translateY(-2px);
+        }
+
+        .received .message-content {
+            background: #fff;
+            color: #333;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border-bottom-left-radius: 4px;
+        }
+
+        .sent .message-content {
+            background: linear-gradient(135deg, #6C8CD5, #4A6FBF);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: #888;
+            margin-top: 4px;
+            margin-left: 4px;
+            margin-right: 4px;
+        }
+
+        .sent .message-time {
+            text-align: right;
+        }
+
+      .typing-indicator {
+    display: inline-flex;
+    gap: 2px; /* 减小点之间的间距 */
+    padding: 2px 4px; /* 减小内边距 */
+    margin-top: 2px;
+    animation: none; /* 移除整体动画 */
+}
+
+.typing-dot {
+    width: 3px; /* 减小点的大小 */
+    height: 3px;
+    background: #999; /* 使用更柔和的颜色 */
+    border-radius: 50%;
+    animation: subtle-typing 1.5s infinite; /* 减慢动画速度，使用更柔和的动画 */
+}
+
+@keyframes subtle-typing {
+    0%, 100% {
+        transform: translateY(0);
+        opacity: 0.5;
+    }
+    50% {
+        transform: translateY(-1px); /* 减小上下移动的幅度 */
+        opacity: 0.8;
+    }
+}
+
+
+        .chat-input {
+            height: 52px;
+            background: rgba(255,255,255,0.95);
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-top: 1px solid rgba(0,0,0,0.05);
+            backdrop-filter: blur(10px);
+            position: relative;
+        }
+
+        .emoji-btn {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: #f5f5f5;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            color: #666;
+            flex-shrink: 0;
+        }
+
+        .emoji-btn:hover {
+            background: #e0e0e0;
+            transform: scale(1.1);
+        }
+
+        .emoji-picker-container {
+            position: absolute;
+            bottom: 60px;
+            left: 16px;
+            display: none;
+            z-index: 1000;
+        }
+
+        .input-field {
+            flex: 1;
+            height: 36px;
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 18px;
+            background: #fff;
+            padding: 0 16px;
+            outline: none;
+            font-size: 14px;
+            color: #333;
+            transition: all 0.2s;
+            margin-right: 8px;
+            max-width: calc(100% - 96px);
+        }
+
+        .input-field:focus {
+            border-color: #6C8CD5;
+            box-shadow: 0 0 0 2px rgba(108,140,213,0.2);
+        }
+
+        .input-field::placeholder {
+            color: #999;
+        }
+
+        .send-btn {
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 50%;
+            background: #6C8CD5;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+
+        .send-btn:hover {
+            background: #4A6FBF;
+            transform: scale(1.1);
+        }
+
+        @media screen and (max-width: 400px) {
+            .phone-container {
+                margin: 10px;
+                border-width: 8px;
+            }
+
+            .chat-container {
+                height: 580px;
+            }
+
+            .chat-messages {
+                height: 472px;
+            }
+
+            .message-content {
+                font-size: 13px;
+            }
+
+            .input-field {
+                max-width: calc(100% - 88px);
+            }
+        }
+/* 通话弹窗容器 */
+.voice-call-modal {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 90%;
+    max-width: 320px;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(12px);
+    border-radius: 24px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+    z-index: 1000;
+    animation: modalSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 模态框内容 */
+.modal-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+/* 头像样式 */
+.caller-avatar {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 3px solid #6C8CD5;
+    padding: 3px;
+    box-shadow: 0 0 0 rgba(108, 140, 213, 0.4);
+    animation: avatar-pulse 1.5s infinite;
+    margin-bottom: 4px;
+    object-fit: cover;
+}
+
+/* 来电者名称 */
+.caller-name {
+    font-size: 24px;
+    font-weight: 600;
+    color: #333;
+    margin: 4px 0;
+    font-family: -apple-system, system-ui, sans-serif;
+}
+
+/* 通话状态 */
+.call-status {
+    color: #666;
+    font-size: 15px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: center;
+}
+
+.call-status::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: #6C8CD5;
+    border-radius: 50%;
+    animation: status-blink 1s infinite;
+}
+
+/* 按钮容器 */
+.call-buttons {
+    display: flex;
+    gap: 32px;
+    margin-top: 8px;
+}
+
+/* 通话按钮基础样式 */
+.call-button {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 接听按钮 */
+.accept-call {
+    background: #6C8CD5;
+    color: white;
+}
+
+.accept-call:hover {
+    background: #4A6FBF;
+    transform: scale(1.1) rotate(15deg);
+    box-shadow: 0 6px 16px rgba(74, 111, 191, 0.2);
+}
+
+/* 拒绝按钮 */
+.reject-call {
+    background: #ff4d4f;
+    color: white;
+}
+
+.reject-call:hover {
+    background: #ff1f1f;
+    transform: scale(1.1) rotate(-15deg);
+    box-shadow: 0 6px 16px rgba(255, 77, 79, 0.2);
+}
+
+/* 按钮图标 */
+.call-button svg {
+    width: 28px;
+    height: 28px;
+    transition: transform 0.3s ease;
+}
+
+.call-button:hover svg {
+    transform: scale(1.1);
+}
+
+/* 动画定义 */
+@keyframes modalSlideIn {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -45%);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%);
+    }
+}
+
+@keyframes avatar-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(108, 140, 213, 0.4);
+    }
+    70% {
+        box-shadow: 0 0 0 20px rgba(108, 140, 213, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(108, 140, 213, 0);
+    }
+}
+
+@keyframes status-blink {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.4;
+    }
+}
+
+/* 响应式调整 */
+@media screen and (max-width: 480px) {
+    .voice-call-modal {
+        width: 85%;
+        padding: 24px 20px;
+    }
+
+    .caller-avatar {
+        width: 80px;
+        height: 80px;
+    }
+
+    .caller-name {
+        font-size: 20px;
+    }
+
+    .call-buttons {
+        gap: 24px;
+    }
+
+    .call-button {
+        width: 56px;
+        height: 56px;
+    }
+}
+
+..browser-share {
+    background: white;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    width: 100%;
+    max-width: 380px;
+    font-family: -apple-system, system-ui, sans-serif;
+}
+
+.browser-share-header {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(0,0,0,0.05);
+    background: #f8f9fa;
+}
+
+.browser-share-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+}
+
+.browser-share-title {
+    font-size: 12px;
+    color: #666;
+}
+
+.browser-share-preview {
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 12px;
+}
+
+.browser-share-preview:hover {
+    background: rgba(0,0,0,0.02);
+}
+
+.preview-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 6px;
+    line-height: 1.4;
+}
+
+.preview-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 11px;
+    color: #999;
+}
+
+.preview-source {
+    color: #5B89FF;
+    font-weight: 500;
+}
+
+.preview-description {
+    font-size: 12px;
+    color: #666;
+    line-height: 1.5;
+    margin-bottom: 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.preview-url {
+    font-size: 11px;
+    color: #999;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@keyframes shareAppear {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.browser-share {
+    animation: shareAppear 0.3s ease-out;
+}
+
+@media screen and (max-width: 480px) {
+    .browser-share {
+        max-width: 100%;
+    }
+
+    .preview-title {
+        font-size: 13px;
+    }
+
+    .preview-description {
+        font-size: 11px;
+    }
+}
+    </style>
+</head>
+<body>
+    <div class="phone-container">
+        <div class="phone-charm"></div>
+        <div class="phone-notch">
+            <div class="notch-sensor"></div>
+            <div class="notch-camera"></div>
+            <div class="notch-speaker"></div>
+            <div class="notch-sensor"></div>
+        </div>
+        <div class="chat-container">
+        <audio class="voice-call-audio" loop>
+    <source src="https://files.catbox.moe/23kcq4.mp3" type="audio/mpeg">
+</audio>
+<div class="voice-call-modal" style="display: none;">
+    <div class="modal-content">
+        <img src="https://files.catbox.moe/u8ccy5.jpg" class="caller-avatar" alt="Caller Avatar">
+        <div class="caller-name">方亦楷</div>
+        <div class="call-status">语音通话邀请...</div>
+        <div class="call-buttons">
+            <button class="call-button accept-call">
+                <svg viewBox="0 0 24 24" width="24" height="24">
+                    <path fill="currentColor" d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02c-.37-1.11-.56-2.3-.56-3.53c0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99C3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/>
+                </svg>
+            </button>
+            <button class="call-button reject-call">
+                <svg viewBox="0 0 24 24" width="24" height="24">
+                    <path fill="currentColor" d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9c-.98.49-1.87 1.12-2.66 1.85c-.18.18-.43.28-.7.28c-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41c1.34-1.34 2.87-2.42 4.55-3.2C6.87 7.81 9.04 7 12 7s5.13.81 7.16 2.47c1.68.78 3.21 1.86 4.55 3.2c.39.39.39 1.02 0 1.41l-2.49 2.49c-.18.18-.43.29-.71.29c-.27 0-.52-.11-.7-.28c-.79-.74-1.69-1.36-2.67-1.85c-.33-.16-.56-.51-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+</div>
+
+            <div class="chat-header">
+                <div class="header-info">
+                    <img src="https://files.catbox.moe/9c03mz.jpeg" class="avatar">
+                    <div class="header-text">
+                        <h2>方亦楷</h2>
+                        <div class="header-status">
+                            <div class="status-dot"></div>
+                            在线
+                        </div>
+                    </div>
+                </div>
+              <div class="header-icons">
+    <svg class="header-icon diary-btn" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5C3.9,3 3,3.9 3,5V19C3,20.1 3.9,21 5,21H19C20.1,21 21,20.1 21,19V5C21,3.9 20.1,3 19,3M12,3C12.55,3 13,3.45 13,4C13,4.55 12.55,5 12,5C11.45,5 11,4.55 11,4C11,3.45 11.45,3 12,3M7,7H17V5H19V19H5V5H7V7Z"/>
+    </svg>
+    <svg class="header-icon home-btn" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/>
+    </svg>
+    <svg class="header-icon call-btn" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z"/>
+    </svg>
+</div>
+            </div>
+            <div class="chat-messages">
+<message>
+<div class="message received">
+    <img src="https://files.catbox.moe/u8fkfp.jpeg" class="avatar">
+    <div class="message-wrapper">
+        <div class="message-content"><img src="https://files.catbox.moe/4twf4p.png" style="width: 90px; border-radius: 10px; display: block; margin: 0 auto;"></div>
+        <div class="message-time">18:43</div>
+    </div>
+</div>
+<div class="message received">
+    <img src="https://files.catbox.moe/u8fkfp.jpeg" class="avatar">
+    <div class="message-wrapper">
+        <div class="message-content">报告站在我身边的维维大画家 侵权致歉函原件和十五万赔偿金已全额上交 下午那帮q站的混蛋观众还在我混音教学视频底下刷昨晚挨巴掌的弹幕 已经被我置顶骂回去了</div>
+        <div class="message-time">18:44</div>
+    </div>
+</div>
+<div class="message received">
+    <img src="https://files.catbox.moe/u8fkfp.jpeg" class="avatar">
+    <div class="message-wrapper">
+        <div class="message-content">我看我们家领导今天下午坐在沙发上画画的时候心情挺好 是不是又画出什么得意的新作啦 先趁热把这碗甜玉米排骨汤喝了 边吃葱油饼边跟你的专属工作犬唠唠🐶🌽🥣</div>
+        <div class="message-time">18:45</div>
+    </div>
+</div>
+            </div>
+            <div class="chat-input">
+                <button class="emoji-btn">
+                    <svg viewBox="0 0 24 24" width="20" height="20">
+                        <path fill="currentColor" d="M12,2C6.477,2,2,6.477,2,12c0,5.523,4.477,10,10,10s10-4.477,10-10C22,6.477,17.523,2,12,2z M12,20c-4.418,0-8-3.582-8-8 s3.582-8,8-8s8,3.582,8,8S16.418,20,12,20z M15.5,11c0.828,0,1.5-0.672,1.5-1.5S16.328,8,15.5,8S14,8.672,14,9.5S14.672,11,15.5,11z M8.5,11c0.828,0,1.5-0.672,1.5-1.5S9.328,8,8.5,8S7,8.672,7,9.5S7.672,11,8.5,11z M12,17.5c2.33,0,4.31-1.46,5.11-3.5H6.89 C7.69,16.04,9.67,17.5,12,17.5z"/>
+                    </svg>
+                </button>
+                <div class="emoji-picker-container">
+                    <emoji-picker></emoji-picker>
+                </div>
+                <input type="text" class="input-field" placeholder="输入中...">
+                <button class="send-btn">
+                    <svg viewBox="0 0 24 24" width="20" height="20">
+                        <path fill="currentColor" d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+    <script>
+// 存储待发送的消息
+let pendingMessages = [];
+
+document.addEventListener('DOMContentLoaded', function() {
+    const emojiBtn = document.querySelector('.emoji-btn');
+    const emojiPickerContainer = document.querySelector('.emoji-picker-container');
+    const emojiPicker = document.querySelector('emoji-picker');
+    const textInput = document.querySelector('.input-field');
+    const sendBtn = document.querySelector('.send-btn');
+    const chatMessages = document.querySelector('.chat-messages');
+    const homeBtn = document.querySelector('.home-btn');
+    const callBtn = document.querySelector('.call-btn');
+    const avatars = document.querySelectorAll('.avatar');
+    const messageContents = document.querySelectorAll('.message-content');
+
+    // 音效对象
+    const sounds = {
+        click: new Audio('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3'),
+        send: new Audio('https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3'),
+        emoji: new Audio('https://files.catbox.moe/gb0so5.mp3'),
+        bubble: new Audio('https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3'),
+        avatar: new Audio('https://assets.mixkit.co/active_storage/sfx/2575/2575-preview.mp3')
+    };
+
+    // 播放音效的函数
+    function playSound(soundType) {
+        const sound = sounds[soundType];
+        if(sound) {
+            sound.currentTime = 0;
+            sound.play().catch(err => console.log('音频播放失败:', err));
+        }
+    }
+
+    // 修改表情选择器样式
+    const style = document.createElement('style');
+    style.textContent = `
+        .emoji-picker-container {
+            position: absolute;
+            bottom: 60px;
+            left: 16px;
+            display: none;
+            z-index: 1000;
+            max-height: 300px;
+            overflow-y: auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        emoji-picker {
+            --num-columns: 8;
+            width: 280px;
+            height: 300px;
+            --emoji-size: 1.25rem;
+            --background: white;
+        }
+    `;
+    document.head.appendChild(style);
+
+     // 为头像添加点击事件
+    avatars.forEach(avatar => {
+        avatar.addEventListener('click', () => {
+            playSound('avatar');
+        });
+    });
+
+    // 为头像添加点击事件
+const headerAvatar = document.querySelector('.header-info .avatar');
+headerAvatar.addEventListener('click', () => {
+    playSound('avatar');
+    // 获取聊天对象名称
+    const chatName = document.querySelector('.header-text h2').textContent;
+    if (typeof triggerSlash === 'function') {
+        triggerSlash(`/send 查看${chatName}的动态主页|/trigger`);
+    }
+});
+
+    // 为消息气泡添加点击事件
+    messageContents.forEach(content => {
+        content.addEventListener('click', () => {
+            playSound('bubble');
+        });
+    });
+
+    // 为输入框添加点击事件
+    textInput.addEventListener('click', () => {
+        playSound('bubble');
+    });
+
+    // 表情按钮点击事件
+    emojiBtn.addEventListener('click', () => {
+        playSound('emoji');
+        emojiPickerContainer.style.display = emojiPickerContainer.style.display === 'none' ? 'block' : 'none';
+    });
+
+    // 选择表情事件
+    emojiPicker.addEventListener('emoji-click', (event) => {
+        playSound('click');
+        const emoji = event.detail.unicode;
+        const start = textInput.selectionStart;
+        const end = textInput.selectionEnd;
+        const text = textInput.value;
+
+        textInput.value = text.slice(0, start) + emoji + text.slice(end);
+        const newCursorPosition = start + emoji.length;
+        textInput.setSelectionRange(newCursorPosition, newCursorPosition);
+        emojiPickerContainer.style.display = 'none';
+        textInput.focus();
+    });
+
+    // 发送所有待处理消息
+    function sendAllPendingMessages() {
+        if (pendingMessages.length === 0) return;
+
+        // 获取聊天对象名称
+        const chatName = document.querySelector('.header-text h2').textContent;
+
+        // 构建消息内容，每条消息用换行符分隔
+        const messageText = pendingMessages
+        .map(msg => `"${msg.text}"`)  // 每条消息用英文双引号包裹
+        .join(' ');                  // 用空格连接
+
+
+        try {
+            if (typeof triggerSlash === 'function') {
+                triggerSlash(`/send 回复和${chatName}的聊天：${messageText}
+                |/trigger`);
+            }
+        } catch (error) {
+            console.error('触发SillyTavern命令失败:', error);
+        }
+
+
+        // 清空消息缓存
+        pendingMessages = [];
+    }
+
+    // 显示消息到手机界面
+    function displayMessageToPhone(messageText) {
+        playSound('send');
+
+        // 获取最后一条消息的时间
+        const lastMessage = chatMessages.querySelector('.message:last-child');
+        let lastTimeStr = '11:47'; // 默认时间,以防没有之前的消息
+
+        if (lastMessage) {
+            lastTimeStr = lastMessage.querySelector('.message-time').textContent;
+        }
+
+        // 解析最后一条消息的时间
+        const [hours, minutes] = lastTimeStr.split(':').map(Number);
+
+        // 计算新消息的时间（最后一条消息时间+1分钟）
+        let newMinutes = minutes + 1;
+        let newHours = hours;
+
+        if (newMinutes >= 60) {
+            newMinutes = 0;
+            newHours = (newHours + 1) % 24;
+        }
+
+        // 格式化新时间
+        const timeString = `${newHours.toString().padStart(2, '0')}:${newMinutes.toString().padStart(2, '0')}`;
+
+        // 创建新消息HTML
+        const messageHtml = `
+            <div class="message sent">
+                <div class="user_avatar avatar" style="background-size: cover; background-position: center;"></div>
+                <div class="message-wrapper">
+                    <div class="message-content">${messageText}</div>
+                    <div class="message-time">${timeString}</div>
+                </div>
+            </div>
+        `;
+
+        // 添加新消息到聊天界面
+        chatMessages.insertAdjacentHTML('beforeend', messageHtml);
+
+        // 为新添加的消息元素添加音效事件
+        const newAvatar = chatMessages.lastElementChild.querySelector('.avatar');
+        const newContent = chatMessages.lastElementChild.querySelector('.message-content');
+
+        newAvatar.addEventListener('click', () => {
+            playSound('avatar');
+        });
+
+        newContent.addEventListener('click', () => {
+            playSound('bubble');
+        });
+
+        // 滚动到底部并清空输入框
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // 处理输入框回车键事件
+    textInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            const messageText = textInput.value.trim();
+
+            if (messageText) {
+                // 添加到待发送消息队列
+                pendingMessages.push({
+                    text: messageText,
+                    time: new Date()
+                });
+
+                // 显示到手机界面
+                displayMessageToPhone(messageText);
+
+                // 清空输入框但保留焦点
+                textInput.value = '';
+            }
+        }
+    });
+
+    // 发送按钮点击事件
+    sendBtn.addEventListener('click', () => {
+        // 处理输入框中最后一行未发送的内容
+        const lastMessage = textInput.value.trim();
+
+        if (lastMessage) {
+            pendingMessages.push({
+                text: lastMessage,
+                time: new Date()
+            });
+            displayMessageToPhone(lastMessage);
+        }
+
+        // 发送所有待处理消息
+        if (pendingMessages.length > 0) {
+            sendAllPendingMessages();
+        }
+
+        // 清空输入框
+        textInput.value = '';
+    });
+
+    // 主页按钮点击事件
+    /* homeBtn.addEventListener('click', () => {
+        playSound('click');
+        if (typeof triggerSlash === 'function') {
+            triggerSlash('/send 查看聊天列表|/trigger');
+        }
+    }); */
+
+    // 将日记按钮事件监听器移到这里
+    const diaryBtn = document.querySelector('.diary-btn');
+    diaryBtn.addEventListener('click', () => {
+        playSound('click');
+        if (typeof triggerSlash === 'function') {
+            triggerSlash('/send 查看方亦楷的日记|/trigger');
+        }
+    });
+
+callBtn.addEventListener('click', () => {
+    playSound('click');
+
+    // 获取聊天对象名称
+    const chatName = document.querySelector('.header-text h2').textContent;
+
+    // 显示通话弹窗
+    const modal = document.querySelector('.voice-call-modal');
+    modal.style.display = 'block';
+
+    // 播放通话音效
+    const callAudio = document.querySelector('.voice-call-audio');
+    callAudio.currentTime = 0;
+    callAudio.play();
+
+    // 获取挂断按钮
+    const rejectBtn = modal.querySelector('.reject-call');
+    let callTimeout;
+
+    // 添加挂断按钮点击事件
+    rejectBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+        callAudio.pause();
+        if (callTimeout) {
+            clearTimeout(callTimeout);
+        }
+    });
+
+    // 生成3-5秒的随机等待时间
+    const randomWaitTime = Math.floor(Math.random() * (5000 - 3000 + 1) + 3000);
+
+    // 随机时间后决定接听或拒绝
+    callTimeout = setTimeout(() => {
+        const randomNum = Math.random();
+        modal.style.display = 'none';
+        callAudio.pause();
+        if (randomNum <= 0.8) { // 80%概率接听
+            if (typeof triggerSlash === 'function') {
+                triggerSlash(`/send ${chatName}接听了语音通话|/trigger`);
+            }
+        } else { // 20%概率拒绝
+            if (typeof triggerSlash === 'function') {
+                triggerSlash(`/send ${chatName}拒绝了语音通话|/trigger`);
+            }
+        }
+    }, randomWaitTime);
+});
+
+// ... existing code ...
+
+    // 点击其他地方关闭表情选择器
+    document.addEventListener('click', (e) => {
+        if (!emojiBtn.contains(e.target) && !emojiPickerContainer.contains(e.target)) {
+            emojiPickerContainer.style.display = 'none';
+        }
+    });
+
+    // 预加载音频
+    Object.values(sounds).forEach(sound => {
+        sound.load();
+    });
+
+    // 动态监听新添加的消息
+    const observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+            if (mutation.addedNodes.length) {
+                mutation.addedNodes.forEach((node) => {
+                    if (node.nodeType === 1) { // 元素节点
+                        const newAvatars = node.querySelectorAll('.avatar');
+                        const newContents = node.querySelectorAll('.message-content');
+
+                        newAvatars.forEach(avatar => {
+                            avatar.addEventListener('click', () => {
+                                playSound('avatar');
+                            });
+                        });
+
+                        newContents.forEach(content => {
+                            content.addEventListener('click', () => {
+                                playSound('bubble');
+                            });
+                        });
+                    }
+                });
+            }
+        });
+    });
+
+    observer.observe(chatMessages, {
+        childList: true,
+        subtree: true
+    });
+});
+
+// 存储对方的所有消息
+const receivedMessages = Array.from(document.querySelectorAll('.message.received'));
+
+// 创建音效对象
+const messageSound = new Audio('https://files.catbox.moe/do2yin.mp3');
+
+// 检查是否是最新的界面
+function isLatestInterface() {
+    const currentTimestamp = Date.now();
+    const lastTimestamp = parseInt(localStorage.getItem('lastInterfaceTimestamp') || '0');
+
+    // 更新时间戳
+    localStorage.setItem('lastInterfaceTimestamp', currentTimestamp.toString());
+
+    // 如果当前时间戳与上一个时间戳相差不到100ms，说明是同一个界面的复制
+    return (currentTimestamp - lastTimestamp) > 100;
+}
+
+function showMessages() {
+    // 检查是否有我方消息
+    const hasSentMessages = document.querySelectorAll('.message.sent').length > 0;
+
+    // 检查是否是最新界面
+    const isLatest = isLatestInterface();
+
+    if (!isLatest || !hasSentMessages) {
+        // 不是最新界面或没有我方消息时，直接显示所有消息
+        receivedMessages.forEach(msg => {
+            msg.style.display = 'flex';
+            // 播放消息音效
+            messageSound.currentTime = 0;
+            messageSound.play();
+        });
+        return;
+    }
+
+    // 最新界面且有我方消息时，使用渐进显示效果
+    receivedMessages.forEach(msg => {
+        msg.style.display = 'none';
+    });
+
+    // 随机打字时间（1-3秒）
+    function getRandomTypingTime() {
+        return Math.floor(Math.random() * (3000 - 1000 + 1) + 1000);
+    }
+
+    // 随机消息间隔时间（0.5-1.5秒）
+    function getRandomDelay() {
+        return Math.floor(Math.random() * (1500 - 500 + 1) + 500);
+    }
+
+    // 打字动画效果
+    function typeMessage(messageContent, originalContent, onComplete) {
+        // 检查是否包含特殊内容
+        if (originalContent.includes('random-image-container') ||
+            originalContent.includes('typing-indicator') ||
+            originalContent.includes('<div') ||
+            originalContent.includes('<img')) {
+            // 如果包含特殊内容，直接显示原始HTML
+            messageContent.innerHTML = originalContent;
+            messageSound.currentTime = 0;
+            messageSound.play();
+            onComplete();
+            return;
+        }
+
+        const typingIndicator = document.createElement('div');
+        typingIndicator.className = 'typing-indicator';
+        typingIndicator.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+
+        messageContent.textContent = '';
+        messageContent.appendChild(typingIndicator);
+
+        // 随机打字时间
+        const typingTime = getRandomTypingTime();
+
+        setTimeout(() => {
+            // 渐变过渡效果
+            typingIndicator.style.transition = 'opacity 0.5s';
+            typingIndicator.style.opacity = '0';
+
+            setTimeout(() => {
+                typingIndicator.remove();
+                messageContent.textContent = '';
+
+                let charIndex = 0;
+                const typeChar = () => {
+                    if (charIndex === 0) {
+                        // 在开始显示文字时就播放音效
+                        messageSound.currentTime = 0;
+                        messageSound.play();
+                    }
+                    if (charIndex < originalContent.length) {
+                        messageContent.textContent += originalContent.charAt(charIndex);
+                        charIndex++;
+                        setTimeout(typeChar, 50);
+                    } else {
+                        onComplete();
+                    }
+                };
+                typeChar();
+
+            }, 500);
+
+        }, typingTime);
+    }
+
+    // 逐条显示消息
+    function showMessagesSequentially(messages, currentIndex = 0) {
+        if (currentIndex >= messages.length) return;
+
+        const message = messages[currentIndex];
+        const messageContent = message.querySelector('.message-content');
+        const originalContent = messageContent.innerHTML;
+
+        // 显示消息容器
+        message.style.display = 'flex';
+
+        // 开始打字动画
+        typeMessage(messageContent, originalContent, () => {
+            // 当前消息显示完成后，延迟显示下一条
+            setTimeout(() => {
+                showMessagesSequentially(messages, currentIndex + 1);
+            }, getRandomDelay());
+        });
+    }
+
+    // 添加CSS样式
+    const style = document.createElement('style');
+    style.textContent = `
+        .typing-indicator {
+            display: inline-flex;
+            gap: 4px;
+            padding: 0 2px;
+        }
+
+        .typing-dot {
+            width: 4px;
+            height: 4px;
+            background: #666;
+            border-radius: 50%;
+            animation: typing-bounce 1.4s infinite;
+        }
+
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing-bounce {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-4px); }
+        }
+    `;
+    document.head.appendChild(style);
+
+    // 延迟一段时间后开始显示消息
+    setTimeout(() => {
+        showMessagesSequentially(receivedMessages);
+    }, 1000);
+}
+
+// 启动消息显示
+showMessages();
+
+function handleBrowserHistoryClick(content) {
+    // 播放精致的点击音效
+    const clickSound = new Audio('https://files.catbox.moe/gb0so5.mp3');
+    clickSound.volume = 0.6; // 调整音量
+    clickSound.play().catch(err => console.log('音频播放失败:', err));
+
+    // 添加点击视觉反馈
+    const preview = document.querySelector('.browser-share-preview');
+    preview.style.transform = 'scale(0.98)';
+    setTimeout(() => {
+        preview.style.transform = 'scale(1)';
+    }, 100);
+
+    // 从预览内容中获取URL
+    const urlElement = document.querySelector('.preview-url');
+    const url = urlElement ? urlElement.textContent : '';
+
+    // 发送消息到聊天系统，包含URL信息
+    if (typeof triggerSlash === 'function') {
+        triggerSlash(`/send 查看${content}浏览器内容
+${url}|/trigger`);
+    }
+}
+    </script>    
+</body>
+</html>

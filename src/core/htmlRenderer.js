@@ -128,12 +128,45 @@ function reportHeight(token) {
     };
     // 跨源且暂在视口外的 iframe 会暂停 rAF；首报不能依赖它，否则预加载会永久等不到高度。
     const schedule = () => { if (!scheduled) { scheduled = true; queueMicrotask(report); } };
-    addEventListener('DOMContentLoaded', () => {
+    let started = false;
+    const start = () => {
+        if (started || !document.body) return; started = true;
         const observer = new ResizeObserver(schedule); observer.observe(document.documentElement); observer.observe(document.body);
         new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
         document.fonts.ready.then(schedule); schedule();
-    }, { once: true });
+    };
+    // I069：body 一出现就开始量，不等 DOMContentLoaded。head 里连不上的外链脚本（模块脚本也算）会把它拖住几十秒，
+    // 内容其实早已画出来；以前要等它，超过 15 秒沙箱就被当成失败拆掉。
+    const watch = new MutationObserver(() => { if (document.body) { watch.disconnect(); start(); } });
+    watch.observe(document, { childList: true, subtree: true });
+    addEventListener('DOMContentLoaded', () => { watch.disconnect(); start(); }, { once: true });
     addEventListener('resize', schedule); addEventListener('load', schedule);
+}
+// 此函数会序列化进不透明源文档。沙箱没有同源权限，读 localStorage / sessionStorage 会直接抛错，
+// 小手机这类模板一读就整段脚本中断（I069）。读不到时换成只在这一页内存里的替身：不落盘、关掉就没。
+function provideStorage() {
+    for (const name of ['localStorage', 'sessionStorage']) {
+        try { void window[name]; continue; } catch { /* 沙箱拒绝：换替身 */ }
+        const data = new Map();
+        const api = {
+            get length() { return data.size; },
+            key(index) { return [...data.keys()][index] ?? null; },
+            getItem(key) { key = String(key); return data.has(key) ? data.get(key) : null; },
+            setItem(key, value) { data.set(String(key), String(value)); },
+            removeItem(key) { data.delete(String(key)); },
+            clear() { data.clear(); },
+        };
+        // 也支持 localStorage.foo = 'x' / Object.keys(localStorage) 这类写法
+        const store = new Proxy(api, {
+            get: (target, key) => typeof key === 'symbol' || key in target ? Reflect.get(target, key) : data.get(key),
+            set: (target, key, value) => { if (typeof key !== 'symbol' && !(key in target)) data.set(key, String(value)); return true; },
+            has: (target, key) => key in target || data.has(key),
+            deleteProperty: (target, key) => { data.delete(key); return true; },
+            ownKeys: () => [...data.keys()],
+            getOwnPropertyDescriptor: (target, key) => data.has(key) ? { value: data.get(key), writable: true, enumerable: true, configurable: true } : undefined,
+        });
+        try { Object.defineProperty(window, name, { configurable: true, enumerable: true, get: () => store }); } catch { /* 改不了就保持原样 */ }
+    }
 }
 function shellBootstrap(source, token, neutralize) {
     const child = document.createElement('iframe');
@@ -169,7 +202,7 @@ function shellBootstrap(source, token, neutralize) {
 function assemble(html, { allowNetwork = false, width = 390 } = {}, token = crypto.randomUUID()) {
     requireHtml(html); htmlWidth(width);
     // 最先声明的匿名层、零特异性：内容自己的 body/html 背景（含 @layer）可覆盖默认透明底。
-    const content = `<!doctype html>${meta(policy(allowNetwork))}<meta name="viewport" content="width=${width},initial-scale=1"><style>@layer{:where(html,body){background:transparent}}</style><script>(${reportHeight})(${jsonScript(token)});(${installSnapshotChannel})(${jsonScript(token)})</script>${html}`;
+    const content = `<!doctype html>${meta(policy(allowNetwork))}<meta name="viewport" content="width=${width},initial-scale=1"><style>@layer{:where(html,body){background:transparent}}</style><script>(${reportHeight})(${jsonScript(token)});(${installSnapshotChannel})(${jsonScript(token)});(${provideStorage})()</script>${html}`;
     // 可信外壳的 frame-src 只允许 srcdoc：也阻止内容脚本通过 location/链接导航绕过资源 CSP。
     return `<!doctype html><html><head>${meta(policy(allowNetwork, true))}<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}</style></head><body><script>(${shellBootstrap})(${jsonScript(content)},${jsonScript(token)},${allowNetwork ? 'null' : `(${removeNetworkResources})`})</script></body></html>`;
 }
@@ -228,6 +261,7 @@ export function createSandbox(html, options = {}) {
         if (destroyed) throw new Error('HTML 沙箱已销毁');
         const width = htmlWidth(nextOptions.width ?? currentOptions?.width), allowNetwork = nextOptions.allowNetwork ?? false;
         if (nextOptions.onHeight !== undefined && typeof nextOptions.onHeight !== 'function') throw new TypeError('onHeight 必须为函数');
+        if (nextOptions.onSlow !== undefined && typeof nextOptions.onSlow !== 'function') throw new TypeError('onSlow 必须为函数');
         const nextToken = crypto.randomUUID(), source = assemble(nextHtml, { width, allowNetwork }, nextToken);
         clearTimeout(timer); rejectReady?.(new Error('HTML 沙箱已重建')); cancelSnapshots('HTML 沙箱已重建');
         currentHtml = nextHtml; currentOptions = { ...nextOptions, width, allowNetwork }; token = nextToken;
@@ -235,7 +269,12 @@ export function createSandbox(html, options = {}) {
         handle.ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
         // 返回者可以稍后才 await；仍保留拒绝结果，但不产生未处理 Promise 提示。
         handle.ready.catch(() => {});
-        timer = setTimeout(() => { rejectReady(new Error('HTML 沙箱加载超时，请检查是否已挂载')); destroy(); }, 15000);
+        // 15 秒还没量到高度：没挂载才算失败；挂着的说明网页自己在等外链资源（例如 head 里的同步脚本），
+        // 不拆，接着等，只通知一声 onSlow（I069）。
+        timer = setTimeout(() => {
+            if (!iframe.isConnected) { rejectReady(new Error('HTML 沙箱加载超时，请检查是否已挂载')); destroy(); return; }
+            try { currentOptions.onSlow?.(); } catch (error) { console.warn('[st-reader] onSlow 回调出错', error); }
+        }, 15000);
         iframe.srcdoc = source; return handle.ready;
     }
     function destroy() {
