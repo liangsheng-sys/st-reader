@@ -7,7 +7,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "st-reader team",
-    "version": "0.5.2",
+    "version": "0.5.3",
     "homePage": "https://github.com/liangsheng-sys/st-reader",
     "auto_update": true,
     "minimum_client_version": "1.13.0",

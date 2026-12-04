@@ -61,6 +61,39 @@ export async function testHtmlRendererBrowser() {
                 assert(JSON.stringify(out) === JSON.stringify(['1', '2', 2, 'a+b', true, null, '3', 0, null]), `存储替身结果不对：${JSON.stringify(out)}`);
             } finally { report.cancel(); handle.destroy(); }
         });
+        await test('I071 正常两层：stage 走到 height、mode 为 nested；脚本发起的外链被 CSP 拦下时报指令名', async () => {
+            const html = `<body style="height:140px">两层</body><script>new Image().src='https://stcr-fixture.invalid/blocked.png'</script>`;
+            const handle = createSandbox(html, { allowNetwork: false }); root.append(handle.iframe);
+            try {
+                await handle.ready;
+                for (let i = 0; i < 40 && !handle.state().csp.length; i++) await delay(50);
+                const state = handle.state();
+                assert(state.stage === 'height' && state.mode === 'nested' && state.fellBack === null, `状态不对：${JSON.stringify(state)}`);
+                assert(state.csp.some(item => item.includes('img-src') && item.includes('https:')), `没报出被拦的 img-src：${JSON.stringify(state.csp)}`);
+                assert(!state.csp.join('').includes('stcr-fixture'), '诊断里不该出现地址全文');
+            } finally { handle.destroy(); }
+        });
+        await test('I071 内层装不上：5 秒后改单层，照样出高度、能快照、存储替身可用、断网仍生效', async () => {
+            const marker = crypto.randomUUID(), report = waitReport(marker);
+            report.cancel(); // 单层时内容页的 parent 是本页，自己收
+            let stored = null;
+            const listen = event => { if (event.data?.stcrTest === marker) stored = event.data.value; };
+            window.addEventListener('message', listen);
+            const html = `<body style="height:180px"><p id="t">单层</p><img src="https://stcr-fixture.invalid/x.png"></body><script>localStorage.setItem('k','v');parent.postMessage({stcrTest:${JSON.stringify(marker)},value:localStorage.getItem('k')},'*')</script>`;
+            const handle = createSandbox(html, { allowNetwork: false, stallInner: true }); root.append(handle.iframe);
+            const started = performance.now();
+            try {
+                await handle.ready;
+                const state = handle.state(), waited = performance.now() - started;
+                assert(state.mode === 'single' && state.fellBack === 'shell' && state.stage === 'height', `没改单层：${JSON.stringify(state)}`);
+                assert(waited >= 4500 && waited < 12000, `回退时机不对：${Math.round(waited)} ms`);
+                assert(parseInt(handle.iframe.style.height) >= 180, '单层高度没报上来');
+                for (let i = 0; i < 40 && stored === null; i++) await delay(50);
+                assert(stored === 'v', `单层里存储替身不可用：${stored}`);
+                const snap = await handle.snapshot();
+                assert(snap.includes('单层') && !snap.includes('stcr-fixture.invalid/x.png'), '单层快照不对或断网时外链图片没被去掉');
+            } finally { window.removeEventListener('message', listen); handle.destroy(); }
+        });
         await test('token/source 校验阻止串扰，重建默认重新断网，destroy 可重复', async () => {
             const handle = createSandbox('<body style="height:220px;margin:0">虚构</body>', { allowNetwork: true }); root.append(handle.iframe);
             try {

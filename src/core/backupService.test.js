@@ -207,6 +207,37 @@ async function run() {
         const manual = await a.service.restoreFromServer();
         assert(!manual.ok && manual.code === 'NO_BACKUP', '没有备份文件时手动恢复应说明');
     });
+    await test('I071 旧 iPhone（没有 AbortSignal.timeout）照样能备份；连不上时诊断留着浏览器原话', async () => {
+        const original = AbortSignal.timeout;
+        try {
+            AbortSignal.timeout = undefined;
+            const server = fakeServer(), time = clock(), a = browser(server, time);
+            await a.service.start();
+            await a.store.settings.set('k', 1); a.timers.run();
+            const ok = await a.service.flushMirror();
+            equal(ok.state, 'ok', '没有 AbortSignal.timeout 时备份应照常：'); equal(ok.detail, '');
+        } finally { AbortSignal.timeout = original; }
+        const server = fakeServer(), time = clock(), a = browser(server, time);
+        await a.service.start();
+        const fetchImpl = server.fetchImpl;
+        server.fetchImpl = async () => { throw new TypeError('Load failed'); };
+        try {
+            const b = createBackupService({ store: a.store, host: a.host, fetchImpl: (...args) => server.fetchImpl(...args), getContext: server.context, now: time.now, timers: a.timers });
+            await a.store.settings.set('k', 2); a.timers.run();
+            const bad = await b.mirrorNow({ force: true });
+            equal(bad.message, '连不上 ST 服务器'); equal(bad.detail, 'TypeError: Load failed', '诊断原话：');
+        } finally { server.fetchImpl = fetchImpl; }
+        const { timeoutSignal, errorDetail } = await import('./secureFallbacks.js');
+        const saved = AbortSignal.timeout;
+        try {
+            AbortSignal.timeout = undefined;
+            const signal = timeoutSignal(5);
+            assert(!signal.aborted, '刚建好不该已中止');
+            await new Promise(resolve => setTimeout(resolve, 30));
+            assert(signal.aborted && signal.reason?.name === 'TimeoutError', '替代的超时没生效或原因不是 TimeoutError');
+        } finally { AbortSignal.timeout = saved; }
+        equal(errorDetail(new Error('  a\n b ')), 'a b'); equal(errorDetail(null), '');
+    });
     await test('已读版本与更新提醒走 ST 设置；旧版存在 IndexedDB 的值仍可读', async () => {
         const server = fakeServer(), store = createStore({ storage: memoryStorage(), lock: false });
         const host = createHostSettings({ getContext: server.context }), settings = hostBackedSettings(store.settings, host);

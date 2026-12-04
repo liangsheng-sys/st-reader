@@ -36,10 +36,14 @@ export async function copyText(text) {
             return true;
         }
     } catch { /* 走后备 */ }
-    const area = h('textarea', { class: 'stcr-offscreen', readonly: true });
+    // I071：iOS Safari 要可编辑、真有选区（setSelectionRange）才肯 execCommand('copy')；且必须在点击的同一拍里
+    const area = h('textarea', { class: 'stcr-offscreen' });
     area.value = text;
+    area.setAttribute('aria-hidden', 'true');
     document.body.append(area);
+    area.focus({ preventScroll: true });
     area.select();
+    try { area.setSelectionRange(0, text.length); } catch { /* 有的浏览器不让 */ }
     let ok = false;
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     area.remove();

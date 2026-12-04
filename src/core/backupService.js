@@ -6,7 +6,7 @@
 
 import { store as defaultStore } from './store.js';
 import { hostSettings as defaultHost } from './hostSettings.js';
-import { randomId } from './secureFallbacks.js';
+import { errorDetail, randomId, timeoutSignal } from './secureFallbacks.js';
 
 export const MAIN_FILE = 'st-reader-backup.json';
 const DAILY = /^st-reader-backup-(\d{8})\.json$/;
@@ -60,10 +60,12 @@ export function toBase64(text) {
 }
 
 function describe(error) {
-    if (error instanceof StcrBackupError) return { code: error.code, message: error.message };
-    if (error?.name === 'StcrStoreError') return { code: error.code, message: error.code === 'BACKUP_TOO_LARGE' ? '数据超过 24 MB，自动备份暂停；请手动导出' : '浏览器存储读不出来' };
-    if (error?.name === 'TimeoutError') return { code: 'TIMEOUT', message: '连接 ST 超时' };
-    return { code: 'NETWORK', message: '连不上 ST 服务器' };
+    // I071：detail 留着浏览器的原话（例如 Safari 的 "TypeError: Load failed"），诊断里带出去；界面仍只显示 message
+    const detail = errorDetail(error);
+    if (error instanceof StcrBackupError) return { code: error.code, message: error.message, detail };
+    if (error?.name === 'StcrStoreError') return { code: error.code, message: error.code === 'BACKUP_TOO_LARGE' ? '数据超过 24 MB，自动备份暂停；请手动导出' : '浏览器存储读不出来', detail };
+    if (error?.name === 'TimeoutError') return { code: 'TIMEOUT', message: '连接 ST 超时', detail };
+    return { code: 'NETWORK', message: '连不上 ST 服务器', detail };
 }
 
 /** 工厂仅用于测试注入；正式代码用下方单例。 */
@@ -76,7 +78,7 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
     const listeners = new Set();
     const saved = host.read();
     let status = Object.freeze({ state: saved.mirroredAt ? 'ok' : 'never', mirroredAt: saved.mirroredAt ?? null, bytes: saved.bytes ?? null,
-        rev: saved.rev ?? null, code: null, message: '', restoredAt: null });
+        rev: saved.rev ?? null, code: null, message: '', detail: '', restoredAt: null });
 
     function setStatus(patch) {
         status = Object.freeze({ ...status, ...patch });
@@ -90,7 +92,7 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
     async function post(path, body, { keepalive = false } = {}) {
         const text = JSON.stringify(body);
         return fetchImpl(path, { method: 'POST', credentials: 'same-origin', redirect: 'error', headers: headers(), body: text,
-            keepalive: keepalive && text.length < KEEPALIVE_LIMIT, signal: AbortSignal.timeout(60000) });
+            keepalive: keepalive && text.length < KEEPALIVE_LIMIT, signal: timeoutSignal(60000) });
     }
     function httpError(response, what) {
         if (response.status === 404) return new StcrBackupError('FILES_UNAVAILABLE', 'ST 文件接口不可用', 404);
@@ -103,7 +105,7 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
     }
     /** 服务器那份的文本；不存在为 null。 */
     async function readServer() {
-        const response = await fetchImpl(`/user/files/${MAIN_FILE}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) });
+        const response = await fetchImpl(`/user/files/${MAIN_FILE}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: timeoutSignal(60000) });
         if (response.status === 404) return null;
         if (!response.ok) throw httpError(response, '读服务器备份');
         return response.text();
@@ -158,7 +160,7 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
             pointer = host.read(); local = await store.revision();
         }
         if (!force && pointer.mirrorId && local.syncedId === pointer.mirrorId && local.rev === local.syncedRev) {
-            setStatus({ state: 'ok', code: null, message: '' });
+            setStatus({ state: 'ok', code: null, message: '', detail: '' });
             return;
         }
         setStatus({ state: 'saving' });
@@ -178,7 +180,7 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
         const id = uuid(), mirroredAt = today.toISOString();
         host.patch({ rev: snap.rev, mirrorId: id, mirroredAt, bytes: snap.bytes, lastDaily, dailies });
         await store.markSynced({ id, rev: snap.rev });
-        setStatus({ state: 'ok', mirroredAt, bytes: snap.bytes, rev: snap.rev, code: null, message: '', durationMs });
+        setStatus({ state: 'ok', mirroredAt, bytes: snap.bytes, rev: snap.rev, code: null, message: '', detail: '', durationMs });
     }
 
     /** 立即备份。永不抛错，返回最新状态（state:'ok'|'error'|'unavailable'）。 */
@@ -192,8 +194,8 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
                     again = false;
                     try { await mirrorOnce(next); }
                     catch (error) {
-                        const { code, message } = describe(error);
-                        setStatus({ state: code === 'HOST_UNAVAILABLE' ? 'unavailable' : 'error', code, message });
+                        const { code, message, detail } = describe(error);
+                        setStatus({ state: code === 'HOST_UNAVAILABLE' ? 'unavailable' : 'error', code, message, detail });
                         console.warn('[st-reader] 自动备份没成功：', error);
                     }
                     next = { force: againForce }; againForce = false;
@@ -245,8 +247,8 @@ export function createBackupService({ store = defaultStore, host = defaultHost, 
                 const restored = result?.report && Object.values(result.report).some(item => item.added || item.updated) ? result.report : null;
                 return { restored };
             } catch (error) {
-                const { code, message } = describe(error);
-                setStatus({ state: 'error', code, message });
+                const { code, message, detail } = describe(error);
+                setStatus({ state: 'error', code, message, detail });
                 console.warn('[st-reader] 启动时读服务器备份没成功：', error);
                 return { restored: null, error: { code, message } };
             }

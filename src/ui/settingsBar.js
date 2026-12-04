@@ -275,7 +275,21 @@ export function createSettingsBar({ onExport, onImport, onMirror = () => {}, onR
     }
     /** 诊断那一行的短文字（diagnostics.diagnosticsLine） */
     function setDiagnostics(text) { diagLine.textContent = text; }
-    return { fab, panel, sync, open, openMore, close, setBackupStatus, setMirrorStatus, setDiagnostics, isOpen: () => !panel.hidden };
+    /** I071：复制不了时把诊断全文摆在按钮下面（只读、可长按选中，也方便截图）。 */
+    function showDiagnosticsText(text) {
+        // 摆在"诊断"那一项后面单独占一整行（桌面横条里每项是定高一行，放在项里面会压到别的项上）
+        const item = diagBtn.closest('.stcr-set-diag');
+        let box = item.parentElement.querySelector(':scope > .stcr-diag-text');
+        if (!box) {
+            box = h('textarea', { class: 'stcr-diag-text', readonly: true, rows: 12, 'aria-label': '诊断信息全文' });
+            item.after(box);
+        }
+        box.value = text;
+        box.focus({ preventScroll: true });
+        box.select();
+        box.scrollIntoView({ block: 'nearest' });
+    }
+    return { fab, panel, sync, open, openMore, close, setBackupStatus, setMirrorStatus, setDiagnostics, showDiagnosticsText, isOpen: () => !panel.hidden };
 }
 
 function switchInput(label) {
