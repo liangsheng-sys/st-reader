@@ -1212,7 +1212,7 @@ async function copyDiagnostics(session) {
     // T99：宿主与 ST 版本。版本号取 ST 页面上已经显示的那行字（ST 启动时自己查过），不另发请求
     const host = hostLine({ tauri: !!globalThis.__TAURI__, ua: navigator.userAgent,
         versionText: document.getElementById('version_display')?.textContent || document.getElementById('version_display_welcome')?.textContent || '' });
-    const text = diagnosticsText(lastOpen(), { version, host, ua: navigator.userAgent, width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+    const text = diagnosticsText(lastOpen(), { version, host, ua: navigator.userAgent, width: innerWidth, height: innerHeight, dpr: devicePixelRatio, secure: globalThis.isSecureContext,
         backupBytes: mirror.bytes ?? undefined, mirrorMs: mirror.durationMs ?? undefined, mirrorState: { ok: '正常', error: '出错', unavailable: '不可用', never: '还没备份', pending: '排队中', saving: '正在写' }[mirror.state] });
     if (S !== session) return;
     say(await copyText(text) ? '已复制诊断信息（只有数字，没有聊天内容）' : '复制失败，请再试一次');

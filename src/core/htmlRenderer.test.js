@@ -2,6 +2,7 @@
 import { detectHtmlBlocks, buildSrcdoc } from './htmlRenderer.js';
 import { PHONE_HTML, GAME_HTML, HTML_MESSAGES, SCENE_HTML, MIXED_HTML, MULTI_HTML, SECOND_SCENE_HTML, COMMUNITY_HTML, COMMUNITY_BOX_HTML } from '../../dev/fixtures/html.mjs';
 import { captureGeometry, previewPoint, dragCrop } from './htmlCrop.js';
+import { randomId, sha256Bytes } from './secureFallbacks.js';
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 export function testHtmlRendererLogic() {
     const results = [], test = (name, run) => { run(); results.push({ name: `T44a ${name}`, passed: true }); };
@@ -138,6 +139,26 @@ export function testHtmlRendererLogic() {
         const reversed = dragCrop('nw', rect, start, { x: 300, y: 300 }, 768, 556);
         assert(JSON.stringify(reversed) === JSON.stringify({ x: 300, y: 230, w: 100, h: 150 }), '越过对角点失效');
         captureGeometry(768, 556, 2, dragCrop('draw', null, { x: 768, y: 556 }, { x: 768, y: 556 }, 768, 556));
+    });
+    test('I070 http 页面的替代：纯 JS SHA-256 与标准结果一致（含中文、emoji、块边界、1 MB）', () => {
+        const hex = text => Array.from(sha256Bytes(new TextEncoder().encode(text)), byte => byte.toString(16).padStart(2, '0')).join('');
+        const vectors = [
+            ['', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
+            ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
+            ['abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq', '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1'],
+            ['灯塔亮了，测试旅人（虚构）站在雾里。🐶 '.repeat(37), 'd5045e4d231ca6542e2babf064cb735a28a583e9c345020daeb73fde8cfcc542'],
+            ['a'.repeat(1000000), 'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0'],
+        ];
+        for (const [text, want] of vectors) assert(hex(text) === want, `SHA-256 不一致：长度 ${text.length}`);
+    });
+    test('I070 http 页面的替代：没有 crypto.randomUUID 时 randomId 仍给出 v4 格式且不重复', () => {
+        const pattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
+        Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined, configurable: true });
+        try {
+            const ids = Array.from({ length: 200 }, randomId);
+            assert(ids.every(id => pattern.test(id)) && new Set(ids).size === ids.length, '替代 id 格式不对或重复');
+        } finally { delete globalThis.crypto.randomUUID; }
+        assert(typeof globalThis.crypto.randomUUID === 'function' && pattern.test(randomId()), '原生 randomUUID 没恢复');
     });
     return results;
 }

@@ -6,6 +6,7 @@
 
 import { store as defaultStore } from './store.js';
 import { hostSettings as defaultHost } from './hostSettings.js';
+import { randomId } from './secureFallbacks.js';
 
 export const MAIN_FILE = 'st-reader-backup.json';
 const DAILY = /^st-reader-backup-(\d{8})\.json$/;
@@ -67,7 +68,7 @@ function describe(error) {
 
 /** 工厂仅用于测试注入；正式代码用下方单例。 */
 export function createBackupService({ store = defaultStore, host = defaultHost, fetchImpl = (...args) => globalThis.fetch(...args),
-    getContext = () => globalThis.SillyTavern?.getContext?.(), now = () => new Date(), uuid = () => crypto.randomUUID(),
+    getContext = () => globalThis.SillyTavern?.getContext?.(), now = () => new Date(), uuid = randomId,
     delay = 3000, timers = globalThis } = {}) {
     let timer = null, running = null, again = false, againForce = false, synced = false, syncing = null, suppress = false, started = null;
     // T90 / D39：瞬时状态（阅读进度）写过几次、已随哪一次上传；只在内存，刷新后从 0 开始

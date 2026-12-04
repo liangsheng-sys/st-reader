@@ -608,6 +608,11 @@ T41 验收返修（I027）：网址自动触发和手动调用经过同一个串
 - 内容页读 `localStorage` / `sessionStorage` 会因沙箱无同源而抛错时，在用户脚本之前换成只在该文档内存里的替身（`getItem/setItem/removeItem/clear/key/length`，也支持属性写法与 `Object.keys`）；不落盘、不与宿主或其他块共享，重建即清空。沙箱权限、CSP 与快照通道不变。
 - 用例：`htmlRendererBrowser.test.js`"I069 沙箱里 localStorage / sessionStorage 可用"。
 
+**T109 增补（I070，2026-12-04，Opus 按 D52 交付；只增不改）**：http 页面可用。
+- 新模块 `secureFallbacks.js`：`randomId()` 与 `crypto.randomUUID()` 同格式（v4），没有原生时用 `crypto.getRandomValues`；`sha256(bytes) → Promise<Uint8Array>` 有 `crypto.subtle` 用它，没有（非安全页面，如 `http://局域网 IP`）用纯 JS 实现，结果逐字节相同；`sha256Bytes` 为同步纯 JS 版。
+- `htmlRenderer`（token、快照 requestId）、`store`、`backupService`、`cardContent` 的默认 id 与 `anchor.hashRawText` 改用它们。签名、返回格式、已存数据都不变；旧划线的 `rawHash` 在 http 页面照样对得上。
+- 用例：`htmlRenderer.test.js` 两条 I070（SHA-256 标准向量含中文 / emoji / 1 MB；去掉 `randomUUID` 后 id 格式与不重复）。
+
 **给 UI（I038）**：签名与四个字段均未改，但 raw 的“永远整楼/只有一段”假设已失效。按 start/end 切出前后及段间原文，交给原有正文格式化/脱敏与锚点管线；逐块把 block.html 交给 createSandbox。不能在改写后的 HTML 字符串上套用原文偏移，也不能继续整体隐藏 `.mes_text`。人类明确指定本次 UI 接线留给 Opus，因此 T51 未改 `src/ui/`；正式阅读器尚待接线，开发演示只证明 core 合同。
 
 交互文档的 CSP 默认包含 `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:`，并禁止 object、base、表单提交和网络连接。允许外链时只在 style/script/img/font/connect/media 指令追加 `https:`，不开放明文 HTTP，也不赋予同源、弹窗、表单或顶层导航能力。外部资源的地址来自输入 HTML，core 没有固定第三方服务，也不保存允许状态。

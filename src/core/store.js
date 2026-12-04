@@ -2,6 +2,7 @@
 import { parseChatKey } from './chatSource.js';
 import { MAX_ASSETS, normalizeAssetImage } from './assetCodec.js';
 import { validReplacementBackground } from './cardTransforms.js';
+import { randomId } from './secureFallbacks.js';
 
 const STATE_KEY = 'stcr:state:v1';
 const CATEGORIES = ['annotations', 'bookmarks', 'maskWords', 'settings', 'replaceRules', 'assets'];
@@ -157,7 +158,7 @@ export function mergeNewer(target, incoming) {
 }
 
 /** 单个 IndexedDB 值原子提交完整快照，防止导入半途留下部分数据。 */
-export function createStore({ storage, lock, cleanSvg, now = () => new Date().toISOString(), uuid = () => crypto.randomUUID() } = {}) {
+export function createStore({ storage, lock, cleanSvg, now = () => new Date().toISOString(), uuid = randomId } = {}) {
     let adapterPromise, queue = Promise.resolve();
     const adapter = () => adapterPromise ??= Promise.resolve().then(async () => {
         if (storage) return storage;

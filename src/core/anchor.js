@@ -2,6 +2,7 @@
 import { parseChatKey } from './chatSource.js';
 import { locateTextQuote, makeTextQuote } from './textTransforms.js';
 import { store } from './store.js';
+import { sha256 } from './secureFallbacks.js';
 
 const EXCLUDED = 'style,script,button,[data-stcr-ignore-anchor]';
 function validateContext({ chatKey, mesIndex, swipeIndex, part = 'body', rawText }) {
@@ -11,7 +12,7 @@ function validateContext({ chatKey, mesIndex, swipeIndex, part = 'body', rawText
 }
 /** 哈希仅检测原文变化，不把原始完整楼层写入批注存储。 */
 export async function hashRawText(text) {
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const bytes = await sha256(new TextEncoder().encode(text)); // http 页面没有 crypto.subtle（I070）
     return `sha256:${Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 

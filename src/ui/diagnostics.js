@@ -26,6 +26,15 @@ export function patchOpen(fields) {
 }
 export const lastOpen = () => last;
 
+let htmlFailure = null;
+/** I070：最近一次 HTML 块没渲染出来的原因。只记程序给的错误类型和说明（不含正文），截到 120 字。返回这句说明。 */
+export function recordHtmlFailure(error) {
+    const kind = error?.name && error.name !== 'Error' ? `${error.name}: ` : '';
+    htmlFailure = { at: new Date(), why: `${kind}${String(error?.message ?? error ?? '未知')}`.replace(/\s+/g, ' ').trim().slice(0, 120) };
+    return htmlFailure.why;
+}
+export const lastHtmlFailure = () => htmlFailure;
+
 const ms = value => (Number.isFinite(value) ? `${value} ms` : '—');
 const pad = n => String(n).padStart(2, '0');
 const SUMMARY = { listed: '跳过（抽屉刚列过）', deferred: '首屏后补查', request: '打开前查' };
@@ -53,7 +62,11 @@ export function hostLine({ tauri = false, ua = '', versionText = '' } = {}) {
 export function diagnosticsText(open = last, env = {}) {
     const lines = ['ST Reader 诊断信息（只有数字，不含聊天正文、名字和文件名）',
         `阅读器版本：${env.version ?? '未知'}`, env.host ?? hostLine(), `浏览器：${env.ua ?? '未知'}`,
-        `窗口：${env.width ?? '?'}×${env.height ?? '?'}（缩放 ${env.dpr ?? 1}）`];
+        `窗口：${env.width ?? '?'}×${env.height ?? '?'}（缩放 ${env.dpr ?? 1}）`,
+        // I070：http://IP 打开 ST 时浏览器会收走一些功能，排查"别人能用、我这不行"先看这一行
+        `连接：${env.secure === true ? '安全（https 或本机地址）' : env.secure === false ? '不安全（http 地址，浏览器会限制部分功能）' : '未知'}`];
+    const failure = env.htmlFailure === undefined ? htmlFailure : env.htmlFailure;
+    lines.push(failure ? `HTML 渲染：最近一次失败（${pad(failure.at.getHours())}:${pad(failure.at.getMinutes())}:${pad(failure.at.getSeconds())}）${failure.why}` : 'HTML 渲染：本页没有失败过');
     if (!open) lines.push('最近一次打开：本页还没打开过聊天');
     else {
         const t = open.at;

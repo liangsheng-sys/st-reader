@@ -4,6 +4,7 @@ import { loadHostRuntime } from './hostRuntime.js';
 import { collectScripts, runDisplayRegex, PLACEMENT } from './regexPipeline.js';
 import { replaceNamesInRaw, maskText, CARD_ICONS } from './cardTransforms.js';
 import { normalizeAssetImage, sanitizeSvg } from './assetCodec.js';
+import { randomId } from './secureFallbacks.js';
 
 const sources = new WeakMap();
 const skipped = 'style,script,template,button,textarea,[data-stcr-protected],[data-stcr-mask]';
@@ -68,7 +69,7 @@ function fragments(doc, segments, assets) {
 
 /** 用不透明占位符把替换片段从原文中取走；只在格式化后的文本节点恢复，不拼成 HTML。 */
 function protectSegments(segments) {
-    const prefix = `STCR${crypto.randomUUID().replaceAll('-', '')}TOKEN`;
+    const prefix = `STCR${randomId().replaceAll('-', '')}TOKEN`;
     const tokens = [];
     const text = segments.map(segment => {
         if (segment.kind === 'text') return segment.text;

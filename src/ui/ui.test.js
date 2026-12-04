@@ -13,7 +13,7 @@ import { CARD_TEMPLATES } from './logic.js';
 import { buildCssGuide, EXAMPLE_TWEET } from './cardCssGuide.js';
 import { BUNDLED_LINKS, BUNDLED_TEMPLATES, bundledLinks, seedBundled } from './cardBundled.js';
 import { hasRedaction, redactString, replacePieces, setRedactState } from './redact.js';
-import { diagnosticsLine, diagnosticsText, hostLine, lastOpen, recordOpen } from './diagnostics.js';
+import { diagnosticsLine, diagnosticsText, hostLine, lastOpen, recordHtmlFailure, recordOpen } from './diagnostics.js';
 
 const results = [];
 function check(name, fn) {
@@ -138,6 +138,12 @@ export async function testUiLogic() {
         const text = diagnosticsText(null, { version: '0.4.0', host: hostLine({ versionText: 'SillyTavern 1.14.0' }), ua: 'X' });
         equal(text.split('\n').slice(1, 4), ['阅读器版本：0.4.0', '宿主：SillyTavern 1.14.0', '浏览器：X']);
         equal(diagnosticsText(null, {}).split('\n')[2], '宿主：SillyTavern 未知', '没给 host：');
+        // I070：连接是否安全、最近一次 HTML 失败原因（只有程序的错误说明）
+        equal(diagnosticsText(null, { secure: false, htmlFailure: null }).includes('连接：不安全（http 地址'), true, '没写不安全连接：');
+        equal(diagnosticsText(null, { secure: true, htmlFailure: null }).includes('HTML 渲染：本页没有失败过'), true, '没失败时的说法：');
+        equal(recordHtmlFailure(new TypeError('crypto.randomUUID   is not a function')), 'TypeError: crypto.randomUUID is not a function');
+        equal(diagnosticsText(null, {}).includes('TypeError: crypto.randomUUID is not a function'), true, '诊断里缺最近一次 HTML 失败：');
+        equal(recordHtmlFailure(new Error('x'.repeat(300))).length, 120, '失败原因要截短：');
     });
     check('T99 导出楼数预览：隐藏楼默认导出、系统楼默认跳过、与 core 同序', () => {
         // 0 用户、1 角色、2 小眼睛隐藏的角色楼、3 小眼睛隐藏的用户楼、4 系统提示（/sys）、5 旁白、6 名叫 System 但有两个候选（算普通隐藏楼）

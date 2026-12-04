@@ -15,6 +15,7 @@ import { createSandbox } from '../core/htmlRenderer.js';
 // T97：认 HTML 块的规则搬到 core（导出文档也要用），这里原样转出，调用方不用改
 export { findHtmlBlocks } from '../core/htmlBlockLocate.js';
 import { h, iconButton } from './dom.js';
+import { recordHtmlFailure } from './diagnostics.js';
 
 export const HTML_WIDTHS = Object.freeze([
     { id: 390, label: '手机', title: '手机宽度 390px' },
@@ -362,11 +363,13 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
             if (build !== entry.build || destroyed) return; // 被更新的一次顶替了
             entry.rendering = false;
             console.warn('[st-reader] HTML 渲染失败', error);
+            const why = recordHtmlFailure(error); // I070：原因写在这里，用户截图就能看出是哪一种
             entry.view?.destroy();
             entry.view = null;
             status.textContent = '';
             entry.els.frame.replaceChildren(h('div', { class: 'stcr-html-fail' },
                 h('span', { text: '这段 HTML 没能渲染出来。' }),
+                h('span', { class: 'stcr-html-fail-why', text: `原因：${why}` }),
                 h('button', { type: 'button', class: 'stcr-btn stcr-text-btn', text: '看原文', onclick: () => setMode(entry, 'source') }),
                 h('button', { type: 'button', class: 'stcr-btn stcr-text-btn', text: '再试一次', onclick: () => start(entry) })));
         }
