@@ -15,7 +15,7 @@ import { createSandbox } from '../core/htmlRenderer.js';
 // T97：认 HTML 块的规则搬到 core（导出文档也要用），这里原样转出，调用方不用改
 export { findHtmlBlocks } from '../core/htmlBlockLocate.js';
 import { h, iconButton } from './dom.js';
-import { recordHtmlFailure } from './diagnostics.js';
+import { recordHtmlFailure, recordHtmlSingle, recordHtmlStall } from './diagnostics.js';
 
 export const HTML_WIDTHS = Object.freeze([
     { id: 390, label: '手机', title: '手机宽度 390px' },
@@ -269,7 +269,7 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
     }
     /** 状态小字：正在渲染… / 已缩放 83% · 已断网 */
     function showStatus(entry) {
-        if (entry.rendering) { entry.els.status.textContent = entry.slow ? '外链资源还在加载…' : '正在渲染…'; return; }
+        if (entry.rendering) { entry.els.status.textContent = entry.slow ? (entry.slow === 'stuck' ? '这块网页没能启动（Aa → ⋯ → 诊断 里有详情）' : '外链资源还在加载…') : '正在渲染…'; return; }
         const parts = [];
         if (entry.view && entry.scale < 1) parts.push(`已缩放 ${Math.round(entry.scale * 100)}%`);
         if (entry.view && !get(entry.key).network) parts.push('已断网');
@@ -347,7 +347,12 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
             fitHeight(entry);
         };
         // I069：网页自己在等连不上的外链（例如 CDN 脚本）。沙箱不拆，只换一句提示
-        const onSlow = () => { if (build === entry.build && entry.rendering) { entry.slow = true; showStatus(entry); } };
+        const onSlow = state => {
+            if (build !== entry.build || !entry.rendering) return;
+            recordHtmlStall(state); // I071：记下卡在哪一步，诊断信息里带出去
+            entry.slow = state?.stage === 'content' ? 'network' : 'stuck';
+            showStatus(entry);
+        };
         try {
             if (entry.view) {
                 await entry.view.update(html, { width, allowNetwork: s.network, onHeight, onSlow });
@@ -358,6 +363,7 @@ export function createHtmlManager({ scroller, chat, defaults, rememberWidth, pre
             }
             if (build !== entry.build) return;
             entry.builtWidth = width;
+            if (entry.view.state?.().mode === 'single') recordHtmlSingle(); // I071：两层没装上、改用了单层
             entry.rendering = false;
         } catch (error) {
             if (build !== entry.build || destroyed) return; // 被更新的一次顶替了

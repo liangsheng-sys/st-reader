@@ -684,7 +684,11 @@
     transition: opacity .2s, transform .2s;
 }
 #stcr_root .stcr-toast--show { opacity: 1; transform: translate(-50%, 0); }
-.stcr-offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
+/* I071：iOS 不肯在视口外的框里选中复制，所以留在视口内、完全透明、点不到 */
+.stcr-offscreen { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; font-size: 16px; }
+/* I071：复制不了时显示的诊断全文 */
+#stcr_root .stcr-diag-text { grid-column: 1 / -1; flex-basis: 100%; width: 100%; box-sizing: border-box; height: auto; max-height: 50vh; margin-top: 6px; font: 12px/1.5 ui-monospace, monospace; color: inherit;
+    background: transparent; border-radius: 8px; border: 1px solid var(--stcr-border); padding: 8px; resize: vertical; }
 
 /* ── 顶栏/底栏收起（A 方向静止 2 秒；分页模式点中间） ── */
 #stcr_root.stcr-chrome-hidden .stcr-topbar,

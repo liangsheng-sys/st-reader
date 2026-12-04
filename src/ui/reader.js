@@ -148,6 +148,7 @@ export async function openReader({ tab, chatKey } = {}) {
     session.settings = createSettingsBar({ onExport: () => doExport(), onImport: () => doImport(), onMirror: () => doMirror(), onRestore: () => doRestore(), onManageRules: () => openRulesSheet(session), onSideSettings: () => openSideSettingsUi(session),
         onDiagnostics: () => copyDiagnostics(session),
         versionRow: createVersionRow({ docPanel: session.docPanel }) });
+    rememberVersion(); // I071：诊断复制要在点击的同一拍里完成，版本号先取好
     session.selUi = createSelectionUi({
         root, marks: session.marks, toast: say,
         onCard: range => openCardFromSelection(range),
@@ -1203,19 +1204,26 @@ function doImport() {
 }
 
 /** Aa → ⋯ → 诊断 → 复制：只有数字（diagnostics.js），不含正文、名字、文件名。 */
+let knownVersion = null; // I071：版本号先取好，点"复制"时不再等网络（iOS 只许在点击的同一拍里复制）
+function rememberVersion() { getVersion().then(version => { knownVersion = version; }, () => {}); }
 async function copyDiagnostics(session) {
     const timing = session.diagHandle && session.diagHandle === session.handle ? session.handle.timing : null;
     if (timing) patchOpen({ summaryMs: timing.summaryMs, fileSize: timing.fileSize }); // 当前聊天的摘要是首屏后补查的
-    let version = null;
-    try { version = await getVersion(); } catch { /* 拿不到就写"未知" */ }
+    const version = knownVersion;
+    if (!version) rememberVersion();
     const mirror = getMirrorStatus();
     // T99：宿主与 ST 版本。版本号取 ST 页面上已经显示的那行字（ST 启动时自己查过），不另发请求
     const host = hostLine({ tauri: !!globalThis.__TAURI__, ua: navigator.userAgent,
         versionText: document.getElementById('version_display')?.textContent || document.getElementById('version_display_welcome')?.textContent || '' });
     const text = diagnosticsText(lastOpen(), { version, host, ua: navigator.userAgent, width: innerWidth, height: innerHeight, dpr: devicePixelRatio, secure: globalThis.isSecureContext,
-        backupBytes: mirror.bytes ?? undefined, mirrorMs: mirror.durationMs ?? undefined, mirrorState: { ok: '正常', error: '出错', unavailable: '不可用', never: '还没备份', pending: '排队中', saving: '正在写' }[mirror.state] });
+        backupBytes: mirror.bytes ?? undefined, mirrorMs: mirror.durationMs ?? undefined,
+        mirrorState: [{ ok: '正常', error: '出错', unavailable: '不可用', never: '还没备份', pending: '排队中', saving: '正在写' }[mirror.state], mirror.state === 'error' || mirror.state === 'unavailable' ? [mirror.message, mirror.detail].filter(Boolean).join('：') : ''].filter(Boolean).join(' · ') });
+    const copied = await copyText(text);
     if (S !== session) return;
-    say(await copyText(text) ? '已复制诊断信息（只有数字，没有聊天内容）' : '复制失败，请再试一次');
+    if (copied) { say('已复制诊断信息（只有数字，没有聊天内容）'); return; }
+    // I071：iPhone 上常常复制不了：把全文摆出来，长按全选复制或截图都行
+    session.settings.showDiagnosticsText(text);
+    say('没能自动复制：诊断信息已显示在下面，长按全选复制，或者截图');
 }
 
 async function refreshBackupStatus() {

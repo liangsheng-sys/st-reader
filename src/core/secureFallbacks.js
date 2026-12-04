@@ -61,3 +61,23 @@ export async function sha256(input) {
     if (subtle) return new Uint8Array(await subtle.digest('SHA-256', input));
     return sha256Bytes(input);
 }
+
+/** I071：AbortSignal.timeout 要 iOS 16 / Safari 16 起才有。旧 iPhone 上直接调用会抛错，备份和检查更新就全挂了。 */
+export function timeoutSignal(ms) {
+    if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+        let reason;
+        try { reason = new DOMException('signal timed out', 'TimeoutError'); } catch { reason = Object.assign(new Error('signal timed out'), { name: 'TimeoutError' }); }
+        controller.abort(reason);
+    }, ms);
+    timer?.unref?.(); // Node（自测）里别让这个计时器拖住进程退出；浏览器没有 unref
+    return controller.signal;
+}
+
+/** I071：把浏览器给的原始错误压成一句（类型 + 说明），只给诊断看；不含正文。 */
+export function errorDetail(error) {
+    if (error == null) return '';
+    const kind = error.name && error.name !== 'Error' ? `${error.name}: ` : '';
+    return `${kind}${String(error.message ?? error)}`.replace(/\s+/g, ' ').trim().slice(0, 160);
+}

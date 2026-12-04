@@ -144,6 +144,11 @@ export async function testUiLogic() {
         equal(recordHtmlFailure(new TypeError('crypto.randomUUID   is not a function')), 'TypeError: crypto.randomUUID is not a function');
         equal(diagnosticsText(null, {}).includes('TypeError: crypto.randomUUID is not a function'), true, '诊断里缺最近一次 HTML 失败：');
         equal(recordHtmlFailure(new Error('x'.repeat(300))).length, 120, '失败原因要截短：');
+        // I071：卡在哪一步、被拦了什么、单层小窗用了几块
+        const stuck = diagnosticsText(null, { htmlFailure: null, htmlStall: { stage: '外壳启动了、内容没启动', single: true, csp: ['外壳 frame-src(about:)'] }, singleCount: 2 });
+        equal(stuck.includes('HTML 卡住：外壳启动了、内容没启动（已试过单层小窗） · 被拦：外壳 frame-src(about:)'), true, '诊断里缺卡住的那一步：');
+        equal(stuck.includes('HTML 单层小窗：2 块'), true, '诊断里缺单层小窗块数：');
+        equal(diagnosticsText(null, { htmlFailure: null, htmlStall: null, singleCount: 0 }).includes('HTML 卡住'), false, '没卡住时不写：');
     });
     check('T99 导出楼数预览：隐藏楼默认导出、系统楼默认跳过、与 core 同序', () => {
         // 0 用户、1 角色、2 小眼睛隐藏的角色楼、3 小眼睛隐藏的用户楼、4 系统提示（/sys）、5 旁白、6 名叫 System 但有两个候选（算普通隐藏楼）

@@ -613,6 +613,14 @@ T41 验收返修（I027）：网址自动触发和手动调用经过同一个串
 - `htmlRenderer`（token、快照 requestId）、`store`、`backupService`、`cardContent` 的默认 id 与 `anchor.hashRawText` 改用它们。签名、返回格式、已存数据都不变；旧划线的 `rawHash` 在 http 页面照样对得上。
 - 用例：`htmlRenderer.test.js` 两条 I070（SHA-256 标准向量含中文 / emoji / 1 MB；去掉 `randomUUID` 后 id 格式与不重复）。
 
+**T110 增补（I071，2026-12-04，Opus 按 D52 交付；只增不改）**：iPhone 兼容与卡住时的诊断。
+- `secureFallbacks.js` 新增 `timeoutSignal(ms)`（有 `AbortSignal.timeout` 用它，没有用 AbortController + setTimeout，原因为 `TimeoutError`）与 `errorDetail(error)`（"类型: 说明"，≤ 160 字）。`backupService`、`updateService` 的请求改用 `timeoutSignal`。备份状态对象多一个 `detail`（浏览器原话，界面不显示，诊断里带出）；其余字段不变。
+- 沙箱：外壳与内容页的第一段脚本各发一次 `{type:'stcr:html-stage', token, where, stage:'shell'|'content'}`，并把 `securitypolicyviolation` 报成 `stage:'csp'`（只带指令名，和 inline／eval／协议名，不带地址全文）。外壳转发内容页的报到。
+- `createSandbox` 返回的 handle 多一个 `state()`：`{stage:'created'|'shell'|'content'|'height', mode:'nested'|'single', fellBack:null|阶段, csp:string[≤3]}`。`onSlow` 回调现在带 `state()` 作参数。
+- 回退：`update` 后 5 秒内内容页没报到（stage 还在 created 或 shell），就把同一个 iframe 的 srcdoc 换成**单层**内容文档（同 token、同 ready、15 秒计时不重置）；断网时宿主先用惰性 DOMParser 去掉外链再给。单层仍是 `sandbox="allow-scripts"`、不同源、带同一份内容 CSP；少的是外壳对"内容页把自己导航到外站"的拦截。快照通道不变（单层时内容页的 parent 就是宿主）。
+- 自测用的 `stallInner: true` 选项让外壳不装内层，用来走回退路径；正式代码不传。
+- 用例：`htmlRendererBrowser.test.js` 两条 I071；`backupService.test.js` 一条 I071。
+
 **给 UI（I038）**：签名与四个字段均未改，但 raw 的“永远整楼/只有一段”假设已失效。按 start/end 切出前后及段间原文，交给原有正文格式化/脱敏与锚点管线；逐块把 block.html 交给 createSandbox。不能在改写后的 HTML 字符串上套用原文偏移，也不能继续整体隐藏 `.mes_text`。人类明确指定本次 UI 接线留给 Opus，因此 T51 未改 `src/ui/`；正式阅读器尚待接线，开发演示只证明 core 合同。
 
 交互文档的 CSP 默认包含 `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:`，并禁止 object、base、表单提交和网络连接。允许外链时只在 style/script/img/font/connect/media 指令追加 `https:`，不开放明文 HTTP，也不赋予同源、弹窗、表单或顶层导航能力。外部资源的地址来自输入 HTML，core 没有固定第三方服务，也不保存允许状态。

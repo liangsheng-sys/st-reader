@@ -172,7 +172,18 @@ function provideStorage() {
         try { Object.defineProperty(window, name, { configurable: true, enumerable: true, get: () => store }); } catch { /* 改不了就保持原样 */ }
     }
 }
-function shellBootstrap(source, token, neutralize) {
+// 此函数会序列化进不透明源文档。I071：一启动就报"我已运行"，并把被 CSP 拦下的东西（只报指令名和 inline / 协议名，
+// 不报地址全文）报出去，宿主据此分辨卡在哪一步。
+function announceStage(token, where) {
+    const post = data => { try { parent.postMessage({ type: 'stcr:html-stage', token, where, ...data }, '*'); } catch { /* 报不出去就算了 */ } };
+    post({ stage: where });
+    addEventListener('securitypolicyviolation', event => {
+        const blocked = String(event.blockedURI || '');
+        post({ stage: 'csp', directive: String(event.effectiveDirective || event.violatedDirective || '').slice(0, 40),
+            blocked: /^(inline|eval|wasm-eval|trusted-types-sink)$/.test(blocked) ? blocked : ((/^[a-z][\w+.-]*:/i.exec(blocked) || [''])[0]) });
+    });
+}
+function shellBootstrap(source, token, neutralize, stallInner) {
     const child = document.createElement('iframe');
     child.setAttribute('sandbox', 'allow-scripts'); child.setAttribute('title', 'HTML 内容'); child.referrerPolicy = 'no-referrer';
     child.setAttribute('allowtransparency', 'true');
@@ -194,6 +205,11 @@ function shellBootstrap(source, token, neutralize) {
             else parent.postMessage({ type: data.type, token, requestId: data.requestId, error: typeof data.error === 'string' ? data.error.slice(0, 240) : '快照响应无效或过大' }, '*');
             return;
         }
+        if (event.source === child.contentWindow && data.type === 'stcr:html-stage') {
+            parent.postMessage({ type: data.type, token, where: 'content', stage: String(data.stage).slice(0, 20),
+                directive: typeof data.directive === 'string' ? data.directive.slice(0, 40) : undefined, blocked: typeof data.blocked === 'string' ? data.blocked.slice(0, 40) : undefined }, '*');
+            return;
+        }
         if (event.source === child.contentWindow && data?.type === 'stcr:html-height' && data.token === token
             && Number.isFinite(data.height) && data.height > 0 && data.height <= 16384) parent.postMessage(data, '*');
     });
@@ -201,14 +217,25 @@ function shellBootstrap(source, token, neutralize) {
         const doc = new DOMParser().parseFromString(source, 'text/html'); neutralize(doc);
         source = '<!doctype html>' + doc.documentElement.outerHTML;
     }
+    if (stallInner) return; // 只给自测用：模拟内层装不上（I071 回退路径）
     child.srcdoc = source; document.body.append(child);
 }
-function assemble(html, { allowNetwork = false, width = 390 } = {}, token = randomId()) {
+function contentDocument(html, { allowNetwork = false, width = 390 } = {}, token) {
+    return `<!doctype html>${meta(policy(allowNetwork))}<meta name="viewport" content="width=${width},initial-scale=1"><style>@layer{:where(html,body){background:transparent}}</style><script>(${announceStage})(${jsonScript(token)},"content");(${reportHeight})(${jsonScript(token)});(${installSnapshotChannel})(${jsonScript(token)});(${provideStorage})()</script>${html}`;
+}
+/** I071：单层（不套外壳）的内容文档。外壳那层在某些浏览器里装不上内层时用。断网时在宿主这边先去掉外链（DOMParser 文档是惰性的，不加载任何东西）。 */
+function singleDocument(html, options, token) {
+    const content = contentDocument(html, options, token);
+    if (options.allowNetwork) return content;
+    const doc = new DOMParser().parseFromString(content, 'text/html'); removeNetworkResources(doc);
+    return '<!doctype html>' + doc.documentElement.outerHTML;
+}
+function assemble(html, { allowNetwork = false, width = 390, stallInner = false } = {}, token = randomId()) {
     requireHtml(html); htmlWidth(width);
     // 最先声明的匿名层、零特异性：内容自己的 body/html 背景（含 @layer）可覆盖默认透明底。
-    const content = `<!doctype html>${meta(policy(allowNetwork))}<meta name="viewport" content="width=${width},initial-scale=1"><style>@layer{:where(html,body){background:transparent}}</style><script>(${reportHeight})(${jsonScript(token)});(${installSnapshotChannel})(${jsonScript(token)});(${provideStorage})()</script>${html}`;
+    const content = contentDocument(html, { allowNetwork, width }, token);
     // 可信外壳的 frame-src 只允许 srcdoc：也阻止内容脚本通过 location/链接导航绕过资源 CSP。
-    return `<!doctype html><html><head>${meta(policy(allowNetwork, true))}<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}</style></head><body><script>(${shellBootstrap})(${jsonScript(content)},${jsonScript(token)},${allowNetwork ? 'null' : `(${removeNetworkResources})`})</script></body></html>`;
+    return `<!doctype html><html><head>${meta(policy(allowNetwork, true))}<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}</style></head><body><script>(${announceStage})(${jsonScript(token)},"shell");(${shellBootstrap})(${jsonScript(content)},${jsonScript(token)},${allowNetwork ? 'null' : `(${removeNetworkResources})`},${stallInner ? 'true' : 'false'})</script></body></html>`;
 }
 
 /** 同步生成 srcdoc；每次调用独立随机 token。可信外壳与内容两层均为 allow-scripts 沙箱。 */
@@ -220,9 +247,19 @@ export function createSandbox(html, options = {}) {
     iframe.setAttribute('sandbox', 'allow-scripts'); iframe.setAttribute('title', '阅读器 HTML 沙箱'); iframe.referrerPolicy = 'no-referrer';
     iframe.setAttribute('allowtransparency', 'true');
     iframe.style.cssText = 'display:block;border:0;max-width:none;flex-shrink:0;height:150px;background:transparent;';
-    let token, timer, resolveReady, rejectReady, destroyed = false, currentOptions, currentHtml;
+    let token, timer, fallbackTimer, resolveReady, rejectReady, destroyed = false, currentOptions, currentHtml;
+    // I071：卡在哪一步。stage：created（外壳没报到）→ shell → content → height；mode：nested 两层 / single 单层回退
+    let state;
     const pending = new Map();
-    const handle = { iframe, ready: null, update, destroy, snapshot };
+    const handle = { iframe, ready: null, update, destroy, snapshot, state: () => ({ ...state, csp: [...state.csp] }) };
+    const STAGES = ['created', 'shell', 'content', 'height'];
+    const advance = stage => { if (STAGES.indexOf(stage) > STAGES.indexOf(state.stage)) state.stage = stage; };
+    /** 两层装不上：5 秒内内容页没报到，就换单层再试一次（同一个 token、同一个 ready）。 */
+    function fallbackToSingle() {
+        if (destroyed || state.mode !== 'nested' || STAGES.indexOf(state.stage) >= STAGES.indexOf('content')) return;
+        state.mode = 'single'; state.fellBack = state.stage;
+        iframe.srcdoc = singleDocument(currentHtml, { allowNetwork: currentOptions.allowNetwork, width: currentOptions.width }, token);
+    }
     function cancelSnapshots(message) { for (const call of [...pending.values()]) call.finish(new Error(message)); }
     async function snapshot({ timeoutMs = 10000, signal } = {}) {
         if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new RangeError('快照等待时间须为 1–30000 毫秒');
@@ -251,6 +288,12 @@ export function createSandbox(html, options = {}) {
     function receive(event) {
         const data = event.data;
         if (destroyed || event.source !== iframe.contentWindow || data?.token !== token) return;
+        if (data.type === 'stcr:html-stage') {
+            if (data.stage === 'csp') {
+                state.csp = [...state.csp, `${data.where === 'shell' ? '外壳' : '内容'} ${String(data.directive || '?').slice(0, 40)}${data.blocked ? `(${String(data.blocked).slice(0, 40)})` : ''}`].slice(-3);
+            } else if (['shell', 'content'].includes(data.stage)) advance(data.stage);
+            return;
+        }
         if (data.type === 'stcr:html-snapshot-result') {
             const call = pending.get(data.requestId); if (!call) return;
             if (typeof data.html === 'string' && data.html.length <= 8_000_000) call.finish(null, data.html);
@@ -258,7 +301,8 @@ export function createSandbox(html, options = {}) {
             return;
         }
         if (data.type !== 'stcr:html-height' || !Number.isFinite(data.height) || data.height <= 0 || data.height > MAX_HEIGHT) return;
-        iframe.style.height = `${Math.ceil(data.height)}px`; clearTimeout(timer); resolveReady(handle);
+        advance('height');
+        iframe.style.height = `${Math.ceil(data.height)}px`; clearTimeout(timer); clearTimeout(fallbackTimer); resolveReady(handle);
         currentOptions.onHeight?.(Math.ceil(data.height));
     }
     function update(nextHtml = currentHtml, nextOptions = {}) {
@@ -266,8 +310,9 @@ export function createSandbox(html, options = {}) {
         const width = htmlWidth(nextOptions.width ?? currentOptions?.width), allowNetwork = nextOptions.allowNetwork ?? false;
         if (nextOptions.onHeight !== undefined && typeof nextOptions.onHeight !== 'function') throw new TypeError('onHeight 必须为函数');
         if (nextOptions.onSlow !== undefined && typeof nextOptions.onSlow !== 'function') throw new TypeError('onSlow 必须为函数');
-        const nextToken = randomId(), source = assemble(nextHtml, { width, allowNetwork }, nextToken);
-        clearTimeout(timer); rejectReady?.(new Error('HTML 沙箱已重建')); cancelSnapshots('HTML 沙箱已重建');
+        const nextToken = randomId(), source = assemble(nextHtml, { width, allowNetwork, stallInner: nextOptions.stallInner === true }, nextToken);
+        clearTimeout(timer); clearTimeout(fallbackTimer); rejectReady?.(new Error('HTML 沙箱已重建')); cancelSnapshots('HTML 沙箱已重建');
+        state = { stage: 'created', mode: 'nested', fellBack: null, csp: [] };
         currentHtml = nextHtml; currentOptions = { ...nextOptions, width, allowNetwork }; token = nextToken;
         iframe.style.width = `${width}px`; iframe.style.height = '150px';
         handle.ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
@@ -277,12 +322,13 @@ export function createSandbox(html, options = {}) {
         // 不拆，接着等，只通知一声 onSlow（I069）。
         timer = setTimeout(() => {
             if (!iframe.isConnected) { rejectReady(new Error('HTML 沙箱加载超时，请检查是否已挂载')); destroy(); return; }
-            try { currentOptions.onSlow?.(); } catch (error) { console.warn('[st-reader] onSlow 回调出错', error); }
+            try { currentOptions.onSlow?.(handle.state()); } catch (error) { console.warn('[st-reader] onSlow 回调出错', error); }
         }, 15000);
+        fallbackTimer = setTimeout(fallbackToSingle, 5000);
         iframe.srcdoc = source; return handle.ready;
     }
     function destroy() {
-        if (destroyed) return; destroyed = true; clearTimeout(timer);
+        if (destroyed) return; destroyed = true; clearTimeout(timer); clearTimeout(fallbackTimer);
         cancelSnapshots('HTML 沙箱已销毁');
         window.removeEventListener('message', receive); iframe.remove(); rejectReady?.(new Error('HTML 沙箱已销毁'));
     }

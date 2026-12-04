@@ -35,6 +35,15 @@ export function recordHtmlFailure(error) {
 }
 export const lastHtmlFailure = () => htmlFailure;
 
+// I071：15 秒还没出来的那一块卡在哪一步（沙箱 handle.state()），以及本页有几块改用了单层小窗
+const STAGE_TEXT = { created: '外壳没启动', shell: '外壳启动了、内容没启动', content: '内容启动了、还没量到高度', height: '已显示' };
+let htmlStall = null, singleCount = 0;
+export function recordHtmlStall(state = {}) {
+    htmlStall = { at: new Date(), stage: STAGE_TEXT[state.stage] ?? '未知', single: state.mode === 'single',
+        csp: Array.isArray(state.csp) ? state.csp.map(item => String(item).slice(0, 60)).slice(-3) : [] };
+}
+export function recordHtmlSingle() { singleCount++; }
+
 const ms = value => (Number.isFinite(value) ? `${value} ms` : '—');
 const pad = n => String(n).padStart(2, '0');
 const SUMMARY = { listed: '跳过（抽屉刚列过）', deferred: '首屏后补查', request: '打开前查' };
@@ -67,6 +76,10 @@ export function diagnosticsText(open = last, env = {}) {
         `连接：${env.secure === true ? '安全（https 或本机地址）' : env.secure === false ? '不安全（http 地址，浏览器会限制部分功能）' : '未知'}`];
     const failure = env.htmlFailure === undefined ? htmlFailure : env.htmlFailure;
     lines.push(failure ? `HTML 渲染：最近一次失败（${pad(failure.at.getHours())}:${pad(failure.at.getMinutes())}:${pad(failure.at.getSeconds())}）${failure.why}` : 'HTML 渲染：本页没有失败过');
+    const stall = env.htmlStall === undefined ? htmlStall : env.htmlStall;
+    if (stall) lines.push(`HTML 卡住：${stall.stage}${stall.single ? '（已试过单层小窗）' : ''}${stall.csp.length ? ` · 被拦：${stall.csp.join('；')}` : ''}`);
+    const singles = env.singleCount ?? singleCount;
+    if (singles) lines.push(`HTML 单层小窗：${singles} 块`);
     if (!open) lines.push('最近一次打开：本页还没打开过聊天');
     else {
         const t = open.at;

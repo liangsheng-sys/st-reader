@@ -1,6 +1,7 @@
 // ST Reader — AGPL-3.0
 import { store } from './store.js';
 import { hostBackedSettings } from './hostSettings.js';
+import { timeoutSignal } from './secureFallbacks.js';
 
 const EXTENSION_NAME = 'st-reader';
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -61,7 +62,7 @@ export function createUpdateService({ fetchImpl = (...args) => globalThis.fetch(
         return new URL(name, root).href;
     }
     async function readFile(name) {
-        const response = await fetchImpl(resource(name), { method: 'GET', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20000) });
+        const response = await fetchImpl(resource(name), { method: 'GET', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: timeoutSignal(20000) });
         if (!response.ok) throw new StcrUpdateError('RESOURCE', `无法读取阅读器的 ${name}`, response.status);
         return response;
     }
@@ -79,7 +80,7 @@ export function createUpdateService({ fetchImpl = (...args) => globalThis.fetch(
         if (!headers) throw new StcrUpdateError('HOST_NOT_READY', 'ST 尚未准备好，请稍后重试');
         return fetchImpl(`/api/extensions/${action}`, { method: 'POST', credentials: 'same-origin', redirect: 'error',
             headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ extensionName: EXTENSION_NAME, global }),
-            signal: AbortSignal.timeout(action === 'update' ? 120000 : 60000) });
+            signal: timeoutSignal(action === 'update' ? 120000 : 60000) });
     }
     async function check() {
         let version = null;
