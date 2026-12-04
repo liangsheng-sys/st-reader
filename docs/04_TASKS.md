@@ -137,4 +137,4 @@
 原文 `docs/feedback/未成功渲染html.txt`（2026-12-04）。人类授权 Opus 接手 core（D52）。
 | ID | 任务 | 负责 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| T108 | **外链慢时 HTML 小剧场不再渲染失败**（I069）：①`htmlRenderer.reportHeight` 在 body 出现时就开始量高度，不等 `DOMContentLoaded`；②`createSandbox` 15 秒未量到高度时，未挂载仍拒绝并销毁，已挂载则保留、继续等，回调新增可选项 `onSlow`；③内容页读不到 `localStorage`／`sessionStorage` 时换成只在内存的替身；④UI 状态小字在 `onSlow` 后显示"外链资源还在加载…"；03 §5.13 只增 | Opus（D52） | 待验收（`handoff/2026-12-04_opus_to_human_T108.md`） | 社区样本在外链 CDN 卡住时 2 秒内显示手机界面；HTML 浏览器自测含 I069 存储替身一项全绿 |
+| T108 | **外链慢时 HTML 小剧场不再渲染失败**（I069）：①`htmlRenderer.reportHeight` 在内容页解析完（`interactive`）时就开始量高度，不等 `DOMContentLoaded`（解析卡在半路时 body 出现 3 秒后先量）；②`createSandbox` 15 秒未量到高度时，未挂载仍拒绝并销毁，已挂载则保留、继续等，回调新增可选项 `onSlow`；③内容页读不到 `localStorage`／`sessionStorage` 时换成只在内存的替身；④UI 状态小字在 `onSlow` 后显示"外链资源还在加载…"；03 §5.13 只增 | Opus（D52） | 通过（人类 2026-12-04 免验收直接发版 0.5.1；交接信 `handoff/2026-12-04_opus_to_human_T108.md`） | 社区样本在外链 CDN 卡住时 2 秒内显示手机界面；HTML 浏览器自测含 I069 存储替身一项全绿 |

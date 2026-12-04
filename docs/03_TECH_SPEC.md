@@ -603,7 +603,7 @@ T41 验收返修（I027）：网址自动触发和手动调用经过同一个串
 - HTML 块沙箱（`detectHtmlBlocks` 命中的整页 / 围栏网页）本来就是真实浏览器渲染，SVG 原样可见，未改。
 
 **T108 增补（I069，2026-12-04，Opus 按 D52 交付；只增不改）**：外链慢时不再判失败。
-- 首次高度不再等内容页 `DOMContentLoaded`：内容文档的 body 一出现就挂 ResizeObserver / MutationObserver 并上报，`ready` 随之完成；之后照常随内容变化更新。原因：head 里的模块脚本或同步外链脚本没下载完时 `DOMContentLoaded` 不会触发，内容其实已经画出来了。
+- 首次高度不再等内容页 `DOMContentLoaded`：内容文档解析完（`readyState` 变 `interactive`）就挂 ResizeObserver / MutationObserver 并上报，`ready` 随之完成；之后照常随内容变化更新。原因：模块脚本、defer 脚本没下载完时 `DOMContentLoaded` 不会触发，内容其实已经画出来了。不在 body 刚出现时就量（解析一半时报出偏小高度，阅读器里上面的楼会跳）；只有解析被正文里的同步外链脚本卡在半路时，body 出现 3 秒后先量已经出来的部分。
 - `createSandbox` / `update` 新增可选项 `onSlow?: () => void`。15 秒仍没有首次高度时：iframe **未挂载**照旧拒绝并销毁（原合同）；**已挂载**则不拒绝、不销毁，继续等高度，只调用一次 `onSlow`（典型：head 里的同步脚本连不上，body 还没出现）。传了非函数抛 TypeError。
 - 内容页读 `localStorage` / `sessionStorage` 会因沙箱无同源而抛错时，在用户脚本之前换成只在该文档内存里的替身（`getItem/setItem/removeItem/clear/key/length`，也支持属性写法与 `Object.keys`）；不落盘、不与宿主或其他块共享，重建即清空。沙箱权限、CSP 与快照通道不变。
 - 用例：`htmlRendererBrowser.test.js`"I069 沙箱里 localStorage / sessionStorage 可用"。

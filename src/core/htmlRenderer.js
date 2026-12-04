@@ -135,11 +135,14 @@ function reportHeight(token) {
         new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
         document.fonts.ready.then(schedule); schedule();
     };
-    // I069：body 一出现就开始量，不等 DOMContentLoaded。head 里连不上的外链脚本（模块脚本也算）会把它拖住几十秒，
-    // 内容其实早已画出来；以前要等它，超过 15 秒沙箱就被当成失败拆掉。
-    const watch = new MutationObserver(() => { if (document.body) { watch.disconnect(); start(); } });
+    // I069：解析完（readyState 变 interactive）就开始量，不等 DOMContentLoaded。head 里连不上的外链模块 / defer 脚本
+    // 会把 DOMContentLoaded 拖住几十秒，内容其实早已画出来；以前要等它，超过 15 秒沙箱就被当成失败拆掉。
+    // 不在 body 刚出现时就量：那时可能只解析了一半，先报一个偏小的高度，阅读器里上面的楼会跳一下。
+    document.addEventListener('readystatechange', () => { if (document.readyState !== 'loading') start(); });
+    addEventListener('DOMContentLoaded', start, { once: true });
+    // 正文中间有同步外链脚本卡住、解析停在半路：body 出现 3 秒后先把已经出来的部分显示出来
+    const watch = new MutationObserver(() => { if (document.body) { watch.disconnect(); setTimeout(start, 3000); } });
     watch.observe(document, { childList: true, subtree: true });
-    addEventListener('DOMContentLoaded', () => { watch.disconnect(); start(); }, { once: true });
     addEventListener('resize', schedule); addEventListener('load', schedule);
 }
 // 此函数会序列化进不透明源文档。沙箱没有同源权限，读 localStorage / sessionStorage 会直接抛错，
