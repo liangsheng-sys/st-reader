@@ -2,6 +2,7 @@
 // D15/D16：交互文档永远不与宿主同源；不导入 ST 上下文或存储。
 import { removeNetworkResources } from './htmlResources.js';
 import { installSnapshotChannel } from './htmlSnapshot.js';
+import { randomId } from './secureFallbacks.js';
 const MAX_HEIGHT = 16384;
 export function htmlWidth(width = 390) {
     if (!Number.isInteger(width) || width < 1 || width > 8192) throw new RangeError('HTML 宽度须为 1–8192 的整数');
@@ -202,7 +203,7 @@ function shellBootstrap(source, token, neutralize) {
     }
     child.srcdoc = source; document.body.append(child);
 }
-function assemble(html, { allowNetwork = false, width = 390 } = {}, token = crypto.randomUUID()) {
+function assemble(html, { allowNetwork = false, width = 390 } = {}, token = randomId()) {
     requireHtml(html); htmlWidth(width);
     // 最先声明的匿名层、零特异性：内容自己的 body/html 背景（含 @layer）可覆盖默认透明底。
     const content = `<!doctype html>${meta(policy(allowNetwork))}<meta name="viewport" content="width=${width},initial-scale=1"><style>@layer{:where(html,body){background:transparent}}</style><script>(${reportHeight})(${jsonScript(token)});(${installSnapshotChannel})(${jsonScript(token)});(${provideStorage})()</script>${html}`;
@@ -230,7 +231,7 @@ export function createSandbox(html, options = {}) {
         if (signal?.aborted) throw signal.reason ?? new Error('快照已取消');
         if (pending.size >= 8) throw new Error('快照请求过多，请等待上一张完成');
         return new Promise((resolve, reject) => {
-            const requestId = crypto.randomUUID(); let expiry;
+            const requestId = randomId(); let expiry;
             const abort = () => finish(signal.reason ?? new Error('快照已取消'));
             const finish = (error, html) => {
                 if (!pending.has(requestId)) return;
@@ -265,7 +266,7 @@ export function createSandbox(html, options = {}) {
         const width = htmlWidth(nextOptions.width ?? currentOptions?.width), allowNetwork = nextOptions.allowNetwork ?? false;
         if (nextOptions.onHeight !== undefined && typeof nextOptions.onHeight !== 'function') throw new TypeError('onHeight 必须为函数');
         if (nextOptions.onSlow !== undefined && typeof nextOptions.onSlow !== 'function') throw new TypeError('onSlow 必须为函数');
-        const nextToken = crypto.randomUUID(), source = assemble(nextHtml, { width, allowNetwork }, nextToken);
+        const nextToken = randomId(), source = assemble(nextHtml, { width, allowNetwork }, nextToken);
         clearTimeout(timer); rejectReady?.(new Error('HTML 沙箱已重建')); cancelSnapshots('HTML 沙箱已重建');
         currentHtml = nextHtml; currentOptions = { ...nextOptions, width, allowNetwork }; token = nextToken;
         iframe.style.width = `${width}px`; iframe.style.height = '150px';

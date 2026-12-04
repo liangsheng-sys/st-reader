@@ -297,6 +297,8 @@
 #stcr_root .stcr-html-frame > iframe { margin: 0 auto; background: transparent; color-scheme: normal; }
 #stcr_root .stcr-html-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 18px; color: var(--stcr-faint); font-size: 13px;
     border-radius: 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stcr-border) 60%, transparent); }
+/* I070：失败原因单独一行放在按钮下面，截图时能看清 */
+#stcr_root .stcr-html-fail-why { order: 1; flex-basis: 100%; font-size: 12px; opacity: .8; overflow-wrap: anywhere; }
 #stcr_root .stcr-html-src--hidden { display: none !important; }
 /* T80"隐藏 HTML 工具条"：渲染时工具条不占位，浮在块的右上角，平时透明；鼠标移到块上（或键盘聚焦进去）淡入。
  * 触屏没有悬停：块右上角留一个淡淡的 ⋯，点它叫出工具条，点别处收起。看原文时工具条照常显示（那时块里只剩它）。 */
